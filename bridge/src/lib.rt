@@ -7,8 +7,9 @@
 use value::Value;
 
 ghost { from Rattle.core.specs.Text.Utf8 use IsUtf8 };
-ghost { from Rattle.value.specs use depth, render };
+ghost { from Rattle.value.specs use AllFinite, depth, render };
 ghost { from Rattle.value.types use Array, Int, Null, Object, Str, Value, Value-list-back as items_of, Value-Object-pair-list-back as members_of };
+ghost { from RattleIeee.Float use Float };
 ghost { from native.List use get_elem? as item_at };
 
 /// Values that are still to be put into an array or an object. A key waits as a string, before its value.
@@ -40,6 +41,13 @@ impl Builder {
         ensures { self.new.values ≡ self.old.values ++ [ Int value ] }
     {
         self.values.push(Value::Int(value));
+    }
+
+    /// NaN and the infinities have no JSON, so null stands for them, as in orjson.
+    pub fn put_float(&mut self, value: f64)
+        ensures { self.new.values ≡ self.old.values ++ [ specs.float_or_null value ] }
+    {
+        self.values.push(if value.is_finite() { Value::Float(value) } else { Value::Null });
     }
 
     /// False if the text isn't UTF-8.
@@ -99,12 +107,13 @@ impl Builder {
         true
     }
 
-    /// The text of the only value. Nothing if there isn't just one, or it nests deeper than 254.
+    /// The text of the only value. Nothing if there isn't just one, or it nests deeper than 254, or it
+    /// holds a float that isn't finite. `put_float` never puts one.
     pub fn write(&self) -> Option<Vec<u8>>
         ensures {
             elim result [
               | Some text ↦ (v : Value) × (self.now.values ≡ [ v ]) × depth v ≤ 254 × (text ≡ render v)
-              | None ↦ (v : Value) → self.now.values ≡ [ v ] → 254 < depth v
+              | None ↦ (v : Value) → self.now.values ≡ [ v ] → (254 < depth v) ⊎ (¬ AllFinite v)
             ]
         }
     {
@@ -149,9 +158,10 @@ pub fn kind(value: &Value) -> u32
         Value::Null => 0,
         Value::Bool(_) => 1,
         Value::Int(_) => 2,
-        Value::Str(_) => 3,
-        Value::Array(_) => 4,
-        Value::Object(_) => 5,
+        Value::Float(_) => 3,
+        Value::Str(_) => 4,
+        Value::Array(_) => 5,
+        Value::Object(_) => 6,
     }
 }
 
@@ -169,6 +179,15 @@ pub fn as_int(value: &Value) -> Option<i64>
 {
     match value {
         Value::Int(n) => Some(*n),
+        _ => None,
+    }
+}
+
+pub fn as_float(value: &Value) -> Option<f64>
+    ensures { (x : Float) → (value.now ≡ specs.floating x) ↔ (result ≡ Some x) }
+{
+    match value {
+        Value::Float(x) => Some(*x),
         _ => None,
     }
 }

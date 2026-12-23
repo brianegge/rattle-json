@@ -24,6 +24,7 @@ void rj_builder_free(Builder *);
 void rj_put_null(Builder *);
 void rj_put_bool(Builder *, bool);
 void rj_put_int(Builder *, int64_t);
+void rj_put_float(Builder *, double);
 bool rj_put_str(Builder *, const uint8_t *, size_t);
 bool rj_close_array(Builder *, size_t);
 bool rj_close_object(Builder *, size_t);
@@ -35,18 +36,19 @@ void rj_value_free(Value *);
 uint32_t rj_kind(const Value *);
 bool rj_bool(const Value *);
 int64_t rj_int(const Value *);
+double rj_float(const Value *);
 const uint8_t *rj_str(const Value *, size_t *);
 size_t rj_count(const Value *);
 const Value *rj_item(const Value *, size_t);
 const uint8_t *rj_key(const Value *, size_t, size_t *);
 
-enum { KIND_NULL, KIND_BOOL, KIND_INT, KIND_STR, KIND_ARRAY, KIND_OBJECT };
+enum { KIND_NULL, KIND_BOOL, KIND_INT, KIND_FLOAT, KIND_STR, KIND_ARRAY, KIND_OBJECT };
 
 static const char *const PROBLEMS[] = {
     "the text ends too early",
     "unexpected byte",
-    "numbers with a fraction or an exponent are not supported",
-    "the integer doesn't fit 64 bits",
+    "a point or an exponent has no digits",
+    "the number doesn't fit 64 bits",
     "a number has a needless zero in front",
     "nested deeper than 254 levels",
     "bad escape in a string",
@@ -98,6 +100,10 @@ static int put(Builder *builder, PyObject *object, int depth) {
         }
         if (n == -1 && PyErr_Occurred()) return -1;
         rj_put_int(builder, n);
+        return 0;
+    }
+    if (PyFloat_CheckExact(object)) {
+        rj_put_float(builder, PyFloat_AsDouble(object));
         return 0;
     }
     if (PyUnicode_CheckExact(object)) return put_text(builder, object);
@@ -169,6 +175,8 @@ static PyObject *take(const Value *value) {
         return PyBool_FromLong(rj_bool(value));
     case KIND_INT:
         return PyLong_FromLongLong(rj_int(value));
+    case KIND_FLOAT:
+        return PyFloat_FromDouble(rj_float(value));
     case KIND_STR: {
         size_t length;
         const uint8_t *bytes = rj_str(value, &length);

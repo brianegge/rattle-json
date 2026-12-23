@@ -16,14 +16,14 @@ library.call_failing.argtypes = [ctypes.c_long, ctypes.py_object, ctypes.py_obje
 library.call_failing.restype = ctypes.py_object
 gc.disable()
 
-text = '{"a":[1000000,"\u00e9",[null,true],{"b":"c","long key":[]}],"d":123456789012}'
+text = '{"a":[1000000,"\u00e9",[null,true],{"b":"c","long key":[1.25,-3e-7]}],"d":123456789012}'
 value = r.loads(text)
 CALLS = [
-    ("dumps", r.dumps, lambda: {"\u00e9" * n: ["\u00fc" * n, 5 + n, ({},)] for n in range(1, 6)}),
+    ("dumps", r.dumps, lambda: {"\u00e9" * n: ["\u00fc" * n, 5 + n, n / 7, ({},)] for n in range(1, 6)}),
     ("loads", r.loads, lambda: text.encode()),
     ("loads str", r.loads, lambda: "".join([text, " "])),
     ("refused text", r.loads, lambda: b'{"a":[1,2,x]}'),
-    ("refused type", r.dumps, lambda: {"a": [1, 1.5]}),
+    ("refused type", r.dumps, lambda: {"a": [1, 1.5, 1j]}),
 ]
 for name, call, make in CALLS:
     failed = 0

@@ -2,7 +2,9 @@
 
 import importlib
 import json
+import math
 import random
+import struct
 import sys
 import time
 
@@ -52,6 +54,22 @@ if check in ("mixed", "nested"):
         done += 1
         if done % 50 == 0:
             print(done, flush=True)  # Survives a crash.
+    finish("ok")
+
+if check == "floats":
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        every = (struct.unpack("d", rng.randbytes(8))[0] for _ in range(rng.randrange(200)))
+        value = [x for x in every if math.isfinite(x)]
+        text = library.dumps(value)
+        # Libraries lay floats out differently, so this compares what they say.
+        if list(map(float.hex, json.loads(text))) != list(map(float.hex, value)):
+            finish("wrong output")
+        if list(map(float.hex, library.loads(compact(value)))) != list(map(float.hex, value)):
+            finish("wrong value")
+        done += 1
+        if done % 50 == 0:
+            print(done, flush=True)
     finish("ok")
 
 if check == "loads":

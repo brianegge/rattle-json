@@ -16,7 +16,8 @@ import sys
 
 SECONDS = 20
 SEEDS = 3
-CHECKS = [("mixed", SEEDS), ("nested", SEEDS), ("loads", SEEDS), ("released view", 1), ("deep dumps", 1), ("deep loads", 1)]
+CHECKS = [("mixed", SEEDS), ("nested", SEEDS), ("floats", SEEDS), ("loads", SEEDS),
+          ("released view", 1), ("deep dumps", 1), ("deep loads", 1)]
 CHILD = pathlib.Path(__file__).with_name("child.py")
 
 

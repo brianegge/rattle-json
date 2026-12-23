@@ -1,24 +1,34 @@
 -- How a value looks to code that builds it, or takes it apart, one piece at a time.
 
 from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.value.types use
-    Array, Bool as Boolean, Int, Null, Object, Str, Value, Value-Object-pair-list,
+    Array, Bool as Boolean, Float as Floating, Int, Null, Object, Str, Value, Value-Object-pair-list,
     Value-Object-pair-list-cons, Value-Object-pair-list-nil, Value-Object-pair-make, Value-list,
     Value-list-cons, Value-list-nil
-from std.Bool use Bool
+from RattleIeee.Float use Float
+from std.Bool use Bool, cond
 from std.List use List, [], ◌∷◌
 
--- `Bool` is also a type, so a contract can't name the variant.
+-- `Bool` and `Float` are also types, so a contract can't name the variants.
 abbrev pub boolean : Bool → Value
 boolean b = Boolean b
+
+abbrev pub floating : Float → Value
+floating x = Floating x
+
+-- NaN and the infinities have no JSON.
+abbrev pub float_or_null : Float → Value
+float_or_null x = cond (is_finite x) (Floating x) Null
 
 abbrev pub kind : Value → ℕ
 kind Null = 0
 kind (Boolean _) = 1
 kind (Int _) = 2
-kind (Str _) = 3
-kind (Array _) = 4
-kind (Object _) = 5
+kind (Floating _) = 3
+kind (Str _) = 4
+kind (Array _) = 5
+kind (Object _) = 6
 
 abbrev pub listed : Value-list → List Value
 listed Value-list-nil = []
@@ -37,6 +47,7 @@ abbrev pub inside : Value → List Value
 inside Null = []
 inside (Boolean _) = []
 inside (Int _) = []
+inside (Floating _) = []
 inside (Str _) = []
 inside (Array items) = listed items
 inside (Object members) = values members
@@ -45,6 +56,7 @@ abbrev pub keys_of : Value → List (List ℕ)
 keys_of Null = []
 keys_of (Boolean _) = []
 keys_of (Int _) = []
+keys_of (Floating _) = []
 keys_of (Str _) = []
 keys_of (Array _) = []
 keys_of (Object members) = keys members

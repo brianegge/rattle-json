@@ -38,13 +38,14 @@ def nest(depth, value):
 GOOD = [
     None, True, False, 0, -1, 2**63 - 1, -(2**63), "", "a\0b", "é𝄞\"\\\n\x01", [], {}, (), (1, (2,)), [[]] * 3,
     {"": "", "a": [1, {"b": None}]}, nest(254, 1), ["x" * n for n in range(70)], {str(i): i for i in range(300)},
+    0.0, -0.0, 1.5, 0.1, 1e16, 5e-324, 1.7976931348623157e308, [1, 1.0, {"x": -2.5e-10}],
 ]
 BAD_TYPES = [
-    1.5, 2**63, -(2**63) - 1, "\ud800", ["\ud800"], {"\ud800": 1}, {1: 2}, {"a": {None: 1}}, b"", {1}, object(), Loud(),
-    [1, [2, Loud()]], {"a": [1.5]}, nest(255, 1), Sub("a"), {Sub("a"): 1},
+    1.5j, 2**63, -(2**63) - 1, "\ud800", ["\ud800"], {"\ud800": 1}, {1: 2}, {"a": {None: 1}}, b"", {1}, object(), Loud(),
+    [1, [2, Loud()]], {"a": [1.5, 1j]}, nest(255, 1), Sub("a"), {Sub("a"): 1},
 ]
 BAD_TEXTS = [
-    b"", b" ", b"[", b"[1,]", b"{", b'{"a"', b'{"a":', b'{"a":1', b'{"a" 1}', b"1.5", b"1e5", b"01", b"-", b"nul", b"1 2",
+    b"", b" ", b"[", b"[1,]", b"{", b'{"a"', b'{"a":', b'{"a":1', b'{"a" 1}', b"1.", b".5", b"1e", b"1.e5", b"01.5", b"1e400", b"NaN", b"Infinity", b"01", b"-", b"nul", b"1 2",
     b'"\xff"', b"\xff", b'"\\ud800"', b'"\n"', b'"\\x"', b"9223372036854775808", b"[" * 255 + b"]" * 255, "\ud800", "é",
 ]
 
@@ -55,13 +56,14 @@ def run():
         assert text == json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
         plain = json.loads(text)
         for form in (text, bytearray(text), memoryview(text), text.decode()):
-            assert r.loads(form) == plain
+            assert repr(r.loads(form)) == repr(plain)  # 1 == 1.0, and 0.0 == -0.0.
     for value in BAD_TYPES:
         raises(r.JSONEncodeError, r.dumps, value)
     for text in BAD_TEXTS:
         raises(r.JSONDecodeError, r.loads, text)
     for other in (None, 1, [], object()):
         raises(r.JSONDecodeError, r.loads, other)
+    assert r.dumps([1e-5, 1e-6, float("nan"), float("inf"), -float("inf")]) == b"[0.00001,1e-6,null,null,null]"
     assert r.loads(b'{"a":1,"b":2,"a":3}') == {"a": 3, "b": 2}
     where = raises(r.JSONDecodeError, r.loads, '["é",\n x]')
     assert (where.lineno, where.colno, where.pos) == (2, 2, 7)
