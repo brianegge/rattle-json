@@ -1,0 +1,225 @@
+-- Whether n and n - 1 are as near to a float is a question about powers of 2 and of 5 alone.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Numbers.FloatDigits use
+    binary64, digits_of, halfway_above, halfway_below, least_at, scale, shortest, unit
+from Rattle.floats.specs use digits_shown, to_even
+from Rattle.floats.specs.Lemmas.Fewest use IsInside, scale_pos, shortest_is_inside, shortest_zero, unit_pos
+from Rattle.floats.specs.Lemmas.Tens use tens_are
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff, leb, leb-eq-false_iff, leb-eq-true_iff, ltb
+from native.Decide use dec_le
+from native.Nat use
+    eq_of_mul-eq-mul_right, le_of_mul-le-mul_left, lt_of_mul-lt-mul_left, lt_of_not-le,
+    mul-le-mul_right, mul-lt-mul_of_pos_right, mul-mod, mul-pos,
+    one-le-pow, pow-add
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Odd numbers
+
+odd_product : (x y : ℕ) → x % 2 ≡ 1 → y % 2 ≡ 1 → x * y % 2 ≡ 1
+odd_product x y one two = rw (mul-mod x y 2, one, two) refl
+
+odd_five : (k : ℕ) → 5 ^ k % 2 ≡ 1
+odd_five zero = refl
+odd_five (suc k) = omega only (odd_five k)
+
+-- An odd number and a power of 2 are known from their product.
+two_parts : (a b x y : ℕ) → x % 2 ≡ 1 → y % 2 ≡ 1 → x * 2 ^ a ≡ y * 2 ^ b → (a ≡ b) × (x ≡ y)
+two_parts zero zero x y _ _ same = (refl, omega only same)
+two_parts zero (suc b) x y odd _ same = absurd (omega only (odd, same))
+two_parts (suc a) zero x y _ odd same = absurd (omega only (odd, same))
+two_parts (suc a) (suc b) x y one two same =
+    let (powers, numbers) = two_parts a b x y one two (omega only same) in
+    (ap suc powers, numbers)
+
+-- ---- A tie
+
+abbrev pub IsTie : (m twos n place : ℕ) → Type 0
+IsTie m twos n place = 8 * m * scale twos place + unit ≡ 2 * n * unit
+
+-- The float is odd * 2 ^ halvings * 2 ^ twos, and `other` is 2 * n - 1.
+mod _ (odd halvings twos n place : ℕ) (is_odd : odd % 2 ≡ 1) (n_pos : 0 < n) where
+  abbrev other : ℕ
+  other = 2 * n - 1
+
+  left_side : 8 * (odd * 2 ^ halvings) * scale twos place ≡ odd * 5 ^ place * 2 ^ (3 + halvings + twos + place)
+  left_side = rw (tens_are place, pow-add 2 (3 + halvings + twos) place, pow-add 2 (3 + halvings) twos, pow-add 2 3 halvings) (grind only)
+
+  right_side : other * unit ≡ other * 5 ^ 309 * 2 ^ 1385
+  right_side = omega only
+
+  split : IsTie (odd * 2 ^ halvings) twos n place
+      ↔ ((3 + halvings + twos + place ≡ 1385) × (odd * 5 ^ place ≡ other * 5 ^ 309))
+  split =
+      let other_odd : other % 2 ≡ 1 = omega only n_pos in
+      let left_odd = odd_product odd (5 ^ place) is_odd (odd_five place) in
+      let right_odd = odd_product other (5 ^ 309) other_odd (odd_five 309) in
+      (λ tie.
+          let same : 8 * (odd * 2 ^ halvings) * scale twos place ≡ other * unit = omega only (tie, n_pos) in
+          two_parts _ 1385 _ _ left_odd right_odd (sym left_side ∙ same ∙ right_side),
+        λ parts.
+          let same : 8 * (odd * 2 ^ halvings) * scale twos place ≡ other * unit =
+            left_side ∙ rw (parts.0, parts.1) (sym right_side) in
+          omega only (same, n_pos))
+
+  -- The fives that both sides have are left out.
+  pub tie_by_fives : IsTie (odd * 2 ^ halvings) twos n place
+      ↔ ((3 + halvings + twos + place ≡ 1385) × (odd * 5 ^ (place - 309) ≡ other * 5 ^ (309 - place)))
+  tie_by_fives =
+      let common = place - (place - 309) in
+      let some : 0 < 5 ^ common = one-le-pow common 5 (omega only) in
+      let left : odd * 5 ^ place ≡ odd * 5 ^ (place - 309) * 5 ^ common =
+        apart odd (place - 309) common place (omega only) in
+      let right : other * 5 ^ 309 ≡ other * 5 ^ (309 - place) * 5 ^ common =
+        apart other (309 - place) common 309 (omega only) in
+      (λ tie.
+          let parts = split.0 tie in
+          (parts.0, eq_of_mul-eq-mul_right (5 ^ common) some _ _ (sym left ∙ parts.1 ∙ right)),
+        λ parts. split.1 (parts.0, left ∙ ap (λ x. x * 5 ^ common) parts.1 ∙ sym right))
+    where
+      apart : (x i j k : ℕ) → i + j ≡ k → x * 5 ^ k ≡ x * 5 ^ i * 5 ^ j
+      apart x i j k sum = rw (← sum, pow-add 5 i j) (grind only)
+
+-- ---- Whether n - 1 is read back too
+
+steps_below : (m s : ℕ) (is_narrow : Bool) → 0 < m
+    → halfway_below m is_narrow * s + cond is_narrow 1 2 * s ≡ 4 * (m * s)
+steps_below zero _ _ positive = absurd (omega only positive)
+steps_below (suc j) s false _ =
+    let end : halfway_below (suc j) false ≡ 4 * j + 2 = omega only in rw end (omega only)
+steps_below (suc j) s true _ =
+    let end : halfway_below (suc j) true ≡ 4 * j + 3 = omega only in rw end (omega only)
+
+even_reads : (m twos n place : ℕ)
+    → 0 < m
+    → IsTie m twos n place
+    → n * unit + m % 2 ≤ halfway_above m * scale twos place
+    → leb (least_at m false twos place) (n - 1) ≡ true
+even_reads m twos n place m_pos tie inside =
+    let s = scale twos place in
+    let below = steps_below m s false m_pos in
+    let above : halfway_above m * s ≡ 4 * (m * s) + 2 * s = omega only in
+    let twice : 8 * m * s ≡ 8 * (m * s) = omega only in
+    (leb-eq-true_iff _ _).1 (omega only (below, above, twice, tie, inside))
+
+narrow_reads : (m twos n place : ℕ)
+    → 0 < m
+    → m % 2 ≡ 0
+    → IsTie m twos n place
+    → leb (least_at m true twos place) (n - 1) ≡ leb (4 * m) (2 * n - 1)
+narrow_reads m twos n place m_pos even tie =
+    let s = scale twos place in
+    let below = steps_below m s true m_pos in
+    let twice : 8 * m * s ≡ 8 * (m * s) = omega only in
+    let s_pos : 0 < s = scale_pos twos place in
+    let four : 0 < 4 * m = omega only m_pos in
+    let product : 4 * m * (2 * s) ≡ 8 * (m * s) = omega only in
+    elim (dec_le (4 * m) (2 * n - 1)) [
+      | yes enough ↦
+          let room : unit ≤ 2 * s = le_of_mul-le-mul_left
+              (rw product (omega only (mul-le-mul_right unit enough, twice, tie))) four in
+          (leb-eq-true_iff _ _).1 (omega only (below, twice, tie, even, room)) ∙ sym ((leb-eq-true_iff _ _).1 enough)
+      | no few ↦
+          let fewer : 2 * n - 1 < 4 * m = lt_of_not-le few in
+          let none : 2 * s < unit = lt_of_mul-lt-mul_left (4 * m)
+              (rw product (omega only (mul-lt-mul_of_pos_right fewer unit_pos, twice, tie))) in
+          (leb-eq-false_iff _ _).1 (omega only (below, twice, tie, even, none)) ∙ sym ((leb-eq-false_iff _ _).1 fewer)
+    ]
+
+-- What the writer tests, with 2 * n - 1 for `other`.
+pub to_even_is : (odd halvings twos n place : ℕ) (is_narrow test : Bool)
+    → let m = odd * 2 ^ halvings in
+      odd % 2 ≡ 1
+    → n % 2 ≡ 1
+    → (is_narrow ≡ true → m % 2 ≡ 0)
+    → ((test ≡ true) ↔ ((3 + halvings + twos + place ≡ 1385)
+        × (odd * 5 ^ (place - 309) ≡ (2 * n - 1) * 5 ^ (309 - place))))
+    → n * unit + m % 2 ≤ halfway_above m * scale twos place
+    → to_even m is_narrow twos n place
+      ≡ cond (test && (not is_narrow || leb (4 * m) (2 * n - 1))) (n - 1) n
+to_even_is odd halvings twos n place is_narrow test odd_is n_odd narrow tested inside =
+    let m = odd * 2 ^ halvings in
+    let m_pos : 0 < m = mul-pos (omega only odd_is) (one-le-pow halvings 2 (omega only)) in
+    let fives = tie_by_fives odd halvings twos n place odd_is (omega only n_odd) in
+    by_test test is_narrow narrow
+      (λ yes_it. fives.1 (tested.0 yes_it)) (λ tie. tested.1 (fives.0 tie)) m_pos
+  where
+    by_test : (test is_narrow : Bool)
+        → (is_narrow ≡ true → odd * 2 ^ halvings % 2 ≡ 0)
+        → (test ≡ true → IsTie (odd * 2 ^ halvings) twos n place)
+        → (IsTie (odd * 2 ^ halvings) twos n place → test ≡ true)
+        → 0 < odd * 2 ^ halvings
+        → to_even (odd * 2 ^ halvings) is_narrow twos n place
+          ≡ cond (test && (not is_narrow || leb (4 * (odd * 2 ^ halvings)) (2 * n - 1))) (n - 1) n
+    by_test false is_narrow _ _ back _ =
+        let none : eqb (8 * (odd * 2 ^ halvings) * scale twos place + unit) (2 * n * unit) ≡ false =
+          (eqb-eq-false_iff _ _).1 (λ tie. cc only (back tie)) in
+        rw none refl
+    by_test true false _ to _ m_pos =
+        let tie = to refl in
+        let some : eqb (8 * (odd * 2 ^ halvings) * scale twos place + unit) (2 * n * unit) ≡ true =
+          (eqb-eq-true_iff _ _).1 tie in
+        rw (some, n_odd, even_reads _ twos n place m_pos tie inside) refl
+    by_test true true narrow to _ m_pos =
+        let tie = to refl in
+        let some : eqb (8 * (odd * 2 ^ halvings) * scale twos place + unit) (2 * n * unit) ≡ true =
+          (eqb-eq-true_iff _ _).1 tie in
+        rw (some, n_odd, narrow_reads _ twos n place m_pos (narrow refl) tie) refl
+
+pub reads_above : (m : ℕ) (is_narrow : Bool) (twos : ℕ)
+    → let it = shortest m is_narrow twos in it.0 * unit + m % 2 ≤ halfway_above m * scale twos it.1
+reads_above m is_narrow twos = (shortest_is_inside m is_narrow twos).to
+
+-- ---- The digits that are shown
+
+abbrev pub field_of : ℕ → ℕ
+field_of bits = bits % 2 ^ 63 / 2 ^ 52
+
+abbrev pub fraction_of : ℕ → ℕ
+fraction_of bits = bits % 2 ^ 52
+
+abbrev pub significand : ℕ → ℕ
+significand bits = cond (eqb (field_of bits) 0) (fraction_of bits) (2 ^ 52 + fraction_of bits)
+
+abbrev pub narrow_at : ℕ → Bool
+narrow_at bits = eqb (fraction_of bits) 0 && ltb 1 (field_of bits)
+
+pub shortest_of : (bits n place : ℕ) → digits_of binary64 bits ≡ some (n, place)
+    → shortest (significand bits) (narrow_at bits) (field_of bits - 1) ≡ (n, place)
+shortest_of bits n place is =
+    let same : field_of bits - 1 + 0 ≡ field_of bits - 1 = omega only in
+    grind only (is, same)
+
+pub shown_if_even : (bits n place : ℕ) → digits_of binary64 bits ≡ some (n, place) → n % 2 ≡ 0
+    → digits_shown bits ≡ some (n, place)
+shown_if_even bits n place is even = rw is (grind only even)
+
+pub some_significand : (bits n place : ℕ) → digits_of binary64 bits ≡ some (n, place) → ¬ (n % 2 ≡ 0)
+    → 0 < significand bits
+some_significand bits n place is odd = elim (dec_le 1 (significand bits)) [
+  | yes some_m ↦ some_m
+  | no none_m ↦
+      let zero_m : significand bits ≡ 0 = omega only none_m in
+      let found = rw zero_m at (shortest_of bits n place is) in
+      absurd (odd (ap (λ it. it.0 % 2) (sym found ∙ shortest_zero _ _)))
+]
+
+pub shown_by_test : (bits n place odd halvings : ℕ) (test : Bool)
+    → digits_of binary64 bits ≡ some (n, place)
+    → n % 2 ≡ 1
+    → significand bits ≡ odd * 2 ^ halvings
+    → odd % 2 ≡ 1
+    → ((test ≡ true) ↔ ((3 + halvings + (field_of bits - 1) + place ≡ 1385)
+        × (odd * 5 ^ (place - 309) ≡ (2 * n - 1) * 5 ^ (309 - place))))
+    → digits_shown bits
+      ≡ some (cond (test && (not (narrow_at bits) || leb (4 * significand bits) (2 * n - 1))) (n - 1) n, place)
+shown_by_test bits n place odd halvings test is n_odd m-is odd_is tested =
+    let found = shortest_of bits n place is in
+    let above = rw found at (reads_above (significand bits) (narrow_at bits) (field_of bits - 1)) in
+    let narrow : narrow_at bits ≡ true → significand bits % 2 ≡ 0 = λ it. grind only it in
+    let even = to_even_is odd halvings (field_of bits - 1) n place (narrow_at bits) test odd_is n_odd
+        (rw m-is at narrow) tested (rw m-is at above) in
+    rw is (ap (λ k. some (k, place)) (rw (← m-is) at even))

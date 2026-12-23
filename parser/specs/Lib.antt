@@ -3,8 +3,12 @@
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌
 pub from Rattle.core.specs.Text.Utf8 use IsUtf8, encode
 pub from Rattle.value.specs use quoted
+from Rattle.core.specs.Numbers.Decimal use AreDigits
+from Rattle.floats.specs use Exponent, Fraction
 from Rattle.value.specs.Grammar use HexDigit
-from RattleGenerated.Prelude use Err, Ok, Result
+from Rattle.value.types use Float as Floating, Int, Value
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from std.Bool use Bool, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌
@@ -20,6 +24,16 @@ mod _ {A E : Type 0} where
   Gives (Ok it) Holds = Holds it
   Gives (Err _) _ = ⊥
 
+mod _ {A : Type 0} where
+  -- The same for an option.
+  abbrev pub IfSome : Option A → (A → Type 0) → Type 0
+  IfSome (Some it) Holds = Holds it
+  IfSome None _ = Unit {0}
+
+  abbrev pub GivesSome : Option A → (A → Type 0) → Type 0
+  GivesSome (Some it) Holds = Holds it
+  GivesSome None _ = ⊥
+
 -- `rest` is what follows some text of which `Holds`.
 abbrev pub After : (text rest : List ℕ) → (List ℕ → Type 0) → Type 0
 After text rest Holds = (used : List ℕ) × (text ≡ used ++ rest) × Holds used
@@ -34,6 +48,25 @@ StartsWithNoSpace (c ∷ _) = ¬ IsSpace c
 abbrev pub NoDigit : List ℕ → Type 0
 NoDigit [] = Unit {0}
 NoDigit (c ∷ _) = (c < 48) ⊎ (57 < c)
+
+abbrev pub NoPoint : List ℕ → Type 0
+NoPoint [] = Unit {0}
+NoPoint (c ∷ _) = c ≢ 46
+
+-- A number of the grammar, which is real if it has a fraction or an exponent.
+abbrev pub IsNumber : (text : List ℕ) (is_real : Bool) → Type 0
+IsNumber text is_real =
+    (sign whole fraction exponent : List ℕ) × (text ≡ sign ++ whole ++ fraction ++ exponent)
+    × ((sign ≡ []) ⊎ (sign ≡ [ 45 ]))
+    × whole ≢ [] × AreDigits whole × ((rest : List ℕ) → whole ≡ 48 ∷ rest → rest ≡ [])
+    × ((fraction ≡ []) ⊎ Fraction fraction) × ((exponent ≡ []) ⊎ Exponent exponent)
+    × (((is_real ≡ false) × (fraction ≡ []) × (exponent ≡ []))
+      ⊎ ((is_real ≡ true) × ((fraction ≢ []) ⊎ (exponent ≢ []))))
+
+abbrev pub IsNumeric : Value → Type 0
+IsNumeric (Int _) = Unit {0}
+IsNumeric (Floating _) = Unit {0}
+IsNumeric _ = ⊥
 
 -- `rest` is `text` without its minus, if it has one.
 abbrev pub Unsigned : (text rest : List ℕ) → Type 0

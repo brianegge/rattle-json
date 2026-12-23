@@ -8,19 +8,23 @@ from Rattle.core.specs.Numbers.Decimal use digit, of_natural
 from Rattle.core.specs.Numbers.F64 use from_bits, to_bits
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.core.specs.Numbers.FloatDigits use last_digits
-from Rattle.floats.specs use layout, plain, scientific
+from Rattle.floats.specs use digits_shown, layout, plain, scientific
 from Rattle.floats.specs.Lemmas.Layout use last_digits_are_last
 from Rattle.floats.specs.Lemmas.Shown use
     at_most, first_and_last, layout_length, longer, no_digits, one_only, plain_fits, some_digits
 from Rattle.floats.specs.Lemmas.Tens use ten_to_pos
+from Rattle.floats.specs.Lemmas.Ties use
+    field_of, narrow_at, shown_by_test, shown_if_even, significand, some_significand
 use Rattle.writer.crate.needs as needs
 from RattleIeee.Float use Float, binary64
 from RattleSep.Proofs.Ieee.Bits use of_bits-to_bits
+from native.Bool use leb, leb-eq-false_iff, leb-eq-true_iff
 from native.List use length, length-append, lengths
 from native.Nat use mul-le-mul_left, pow-le-pow_right
-from std.Bool use Bool, false, true
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 one_more : (count n : ℕ) → count ≡ length (of_natural n) → length (of_natural n) ≡ suc (count - 1)
@@ -44,16 +48,18 @@ float-put_float-put_layout-requires-clause-unnamed-1 known =
     let range = known.f64_digits-n.range-variants.Some known.in-Some.field-0 known.in-Some.is in
     let near : known.in-Some.field-0.1 ≤ 634 =
       grind only (known.f64_digits-n.ensures.bounds, known.in-Some.is) in
-    let short = layout_length known.in-Some.field-0.0 known.in-Some.field-0.1 (omega only range.0) near in
-    grind short
+    let less : known.even_at_tie-n.result < 10 ^ 20 = omega only (known.even_at_tie-n.ensures.less, range.0) in
+    let short = layout_length known.even_at_tie-n.result known.in-Some.field-0.1 less near in
+    grind only (short, known.if-bits-ge9223372036854775808, known.reserve.ensures.room)
 
 pub float-put_float-returns-clause-room {𝓁} : needs.float-put_float-returns-clause-room-goal {𝓁}
 float-put_float-returns-clause-room known =
     let range = known.f64_digits-n.range-variants.Some known.in-Some.field-0 known.in-Some.is in
     let near : known.in-Some.field-0.1 ≤ 634 =
       grind only (known.f64_digits-n.ensures.bounds, known.in-Some.is) in
-    let short = layout_length known.in-Some.field-0.0 known.in-Some.field-0.1 (omega only range.0) near in
-    grind short
+    let less : known.even_at_tie-n.result < 10 ^ 20 = omega only (known.even_at_tie-n.ensures.less, range.0) in
+    let short = layout_length known.even_at_tie-n.result known.in-Some.field-0.1 less near in
+    grind only (short, known.if-bits-ge9223372036854775808, known.reserve.ensures.room, known.put_layout.ensures.room)
 
 pub float-put_float-returns-clause-finite {𝓁} : needs.float-put_float-returns-clause-finite-goal {𝓁}
 float-put_float-returns-clause-finite known =
@@ -109,6 +115,112 @@ float-count-returns-clause-few known =
 
 pub float-times_ten-overflow_mul-result {𝓁} : needs.float-times_ten-overflow_mul-result-goal {𝓁}
 float-times_ten-overflow_mul-result known =
-    let some : 1 ≤ known.args.times = omega only known.if-times-eq0.is in
-    let more : 10 ^ 1 ≤ 10 ^ known.args.times = pow-le-pow_right (omega only) some in
+    let nonzero : 1 ≤ known.args.times = omega only known.if-times-eq0.is in
+    let more : 10 ^ 1 ≤ 10 ^ known.args.times = pow-le-pow_right (omega only) nonzero in
     omega only (mul-le-mul_left known.args.n more, known.requires)
+
+-- ---- Ties
+
+pub float-is_fives-returns {𝓁} : needs.float-is_fives-returns-goal {𝓁}
+float-is_fives-returns known = elim known.if-count-eq0.branch [
+  | inl way ↦
+      let one : known.args.a * 5 ^ known.args.count ≡ known.args.a = rw way.if-count-eq0.is (omega only) in
+      grind only (way.value-is, one)
+  | inr way ↦
+      let power : 5 ^ known.args.count ≡ 5 * 5 ^ (known.args.count - 1) =
+        ap (λ k. 5 ^ k) (one_less known.args.count way.if-count-eq0.is) ∙ five_times (known.args.count - 1) in
+      let whole : known.args.a * 5 ^ known.args.count ≡ 5 * (known.args.a * 5 ^ (known.args.count - 1)) =
+        ap (λ k. known.args.a * k) power ∙ grind only in
+      elim way.after-if-b-eq0.branch [
+        | inl it ↦
+            let part = it.is_fives.ensures.value.0 it.if-is_fives.is in
+            (λ _. omega only (whole, part, it.if-b-eq0.is), λ _. way.value-is ∙ it.value-is)
+        | inr it ↦ elim it.not-then-b-eq0.branch [
+            | inl no_five ↦
+                (λ holds. absurd (cc only (holds, way.value-is, it.value-is)),
+                  λ same. absurd (omega only (whole, same, no_five.if-b-eq0.is)))
+            | inr five ↦
+                (λ holds. absurd (cc only (holds, way.value-is, it.value-is)),
+                  λ same.
+                    let back = five.is_fives.ensures.value.1 (omega only (whole, same, five.if-b-eq0.is)) in
+                    absurd (cc only (back, five.if-is_fives.is)))
+          ]
+      ]
+]
+  where
+    one_less : (k : ℕ) → ¬ (k ≡ 0) → k ≡ suc (k - 1)
+    one_less k nonzero = omega only nonzero
+    five_times : (k : ℕ) → 5 ^ suc k ≡ 5 * 5 ^ k
+    five_times k = omega only
+
+-- The code finds the float's parts as the spec does.
+parts_are : (bits field fraction m twos : ℕ)
+    → field ≡ bits % 2 ^ 63 / 2 ^ 52
+    → fraction ≡ bits % 2 ^ 52
+    → ((field ≡ 0) × (m ≡ fraction) × (twos ≡ 0)) ⊎ (¬ (field ≡ 0) × (m ≡ 2 ^ 52 + fraction) × (twos ≡ field - 1))
+    → (m ≡ significand bits) × (twos ≡ field_of bits - 1)
+parts_are bits field fraction m twos field-is fraction-is (inl (none, m-is, twos-is)) =
+    (grind only (field-is, fraction-is, none, m-is), omega only (field-is, none, twos-is))
+parts_are bits field fraction m twos field-is fraction-is (inr (nonzero, m-is, twos-is)) =
+    (grind only (field-is, fraction-is, nonzero, m-is), omega only (field-is, twos-is))
+
+pub float-even_at_tie-halve-odd-requires {𝓁} : needs.float-even_at_tie-halve-odd-requires-goal {𝓁}
+float-even_at_tie-halve-odd-requires known =
+    let (m-is, _) = parts_are known.args.bits known.field.result known.fraction.result known.if-field-eq0.value-field-0
+        known.if-field-eq0.value-field-1 known.field.is known.fraction.is (elim known.if-field-eq0.branch [
+          | inl way ↦ inl (way.if-field-eq0.is, way.value-field-0-is, way.value-field-1-is)
+          | inr way ↦ inr (way.if-field-eq0.is, way.value-field-0-is, way.value-field-1-is)
+        ]) in
+    rw m-is (some_significand known.args.bits known.args.n known.args.place known.requires.found known.if-n-eq0.is)
+
+pub float-even_at_tie-is_tie-requires {𝓁} : needs.float-even_at_tie-is_tie-requires-goal {𝓁}
+float-even_at_tie-is_tie-requires known =
+    let (_, twos-is) = parts_are known.args.bits known.field.result known.fraction.result known.if-field-eq0.value-field-0
+        known.if-field-eq0.value-field-1 known.field.is known.fraction.is (elim known.if-field-eq0.branch [
+          | inl way ↦ inl (way.if-field-eq0.is, way.value-field-0-is, way.value-field-1-is)
+          | inr way ↦ inr (way.if-field-eq0.is, way.value-field-0-is, way.value-field-1-is)
+        ]) in
+    (omega only known.halve-odd.ensures.few, omega only twos-is, omega only known.requires.near)
+
+-- What the code chooses is what the spec says.
+chosen : (bits n place m other value : ℕ) (is_narrow tie : Bool)
+    → m ≡ significand bits
+    → is_narrow ≡ narrow_at bits
+    → other ≡ 2 * n - 1
+    → digits_shown bits
+      ≡ some (cond (tie && (not (narrow_at bits) || leb (4 * significand bits) (2 * n - 1))) (n - 1) n, place)
+    → value ≡ cond (tie && (not is_narrow || leb (4 * m) other)) (n - 1) n
+    → digits_shown bits ≡ some (value, place)
+chosen _ _ _ _ _ _ _ _ m-is narrow-is other-is shown value-is =
+    shown ∙ rw (value-is, m-is, narrow-is, other-is) refl
+
+pub float-even_at_tie-returns {𝓁} : needs.float-even_at_tie-returns-goal {𝓁}
+float-even_at_tie-returns known =
+    let (m-is, twos-is) = parts_are known.args.bits known.field.result known.fraction.result known.if-field-eq0.value-field-0
+        known.if-field-eq0.value-field-1 known.field.is known.fraction.is (elim known.if-field-eq0.branch [
+          | inl way ↦ inl (way.if-field-eq0.is, way.value-field-0-is, way.value-field-1-is)
+          | inr way ↦ inr (way.if-field-eq0.is, way.value-field-0-is, way.value-field-1-is)
+        ]) in
+    let bits = known.args.bits in
+    let n = known.args.n in
+    let n_odd : n % 2 ≡ 1 = omega only known.if-n-eq0.is in
+    let other-is : known.other.result ≡ 2 * n - 1 = omega only known.other.is in
+    let narrow-is : known.is_narrow.result ≡ narrow_at bits =
+      grind only (known.is_narrow.is, known.fraction.is, known.field.is) in
+    let shown = shown_by_test bits n known.args.place known.halve-odd.result.0 known.halve-odd.result.1 known.is_tie.result
+        known.requires.found n_odd (sym m-is ∙ known.halve-odd.ensures.value) known.halve-odd.ensures.odd
+        (rw (other-is, twos-is) at known.is_tie.ensures.value) in
+    chosen bits n known.args.place _ _ _ _ _ m-is narrow-is other-is shown (sym (elim known.after-if-is_tie.branch [
+      | inl way ↦ elim way.after-if-not-is_narrow.branch [
+          | inl wide ↦ rw (way.if-is_tie.is, wide.if-not-is_narrow.is) (sym way.value-is)
+          | inr narrow ↦
+              let reads = (leb-eq-true_iff _ _).1 narrow.if-m-other.is in
+              rw (way.if-is_tie.is, narrow.if-not-is_narrow.is, reads) (sym way.value-is)
+        ]
+      | inr way ↦ elim way.not-then-is_tie.branch [
+          | inl no_tie ↦ rw no_tie.if-is_tie.is (sym way.value-is)
+          | inr narrow ↦
+              let lost = (leb-eq-false_iff _ _).1 narrow.if-m-other.is in
+              rw (narrow.if-is_tie.is, narrow.if-not-is_narrow.is, lost) (sym way.value-is)
+        ]
+    ]))

@@ -1,8 +1,10 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Finite
 mod Guarantee
 from Rattle.core.specs.Lemmas.Auto use auto
 use Rattle.json.crate.needs {𝓁} as needs
+from Rattle.json.crate.proofs.Finite use is_finite_json
 from Rattle.std.specs.Lemmas.Claims use only_own
 from Rattle.value.specs use render
 from Rattle.value.specs.Grammar use Spaced
@@ -41,5 +43,10 @@ main-returns known _ ends =
         let (json, deep) = known.parse.ensures.sound known.in-Ok.field-0 known.in-Ok.is in
         (ended, inl (status, (known.in-Ok.field-0,
           subst (λ l. Spaced l known.in-Ok.field-0) (same ∙ sym moved.read ∙ sym read) json, deep, 
-            wrote ∙ grind only (known.deref-2.ensures.value, known.in-Ok-write.is, known.write-output.ensures.fits deep)))),
+            wrote ∙ grind only (known.deref-2.ensures.value, known.in-Ok-write.is, known.write-output.ensures.fits deep (is_finite_json json))))),
       known.write_output.ensures.io.1) }
+
+pub main-returns-else-write : needs.main-returns-else-write-goal
+main-returns-else-write known _ _ =
+    let (json, deep) = known.parse.ensures.sound known.in-Ok.field-0 known.in-Ok.is in
+    absurd (grind only (known.in-Err-write.is, known.write-output.ensures.fits deep (is_finite_json json)))

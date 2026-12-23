@@ -2,9 +2,10 @@
 """Compares the program `json` with Python's json module. Usage: tests/compare.py [SEED]
 
 Run `bazel build //json` first. Known differences, which the comparison allows for: this parser
-refuses fractions, exponents, integers outside 64 bits, more than 254 levels and lone surrogates.
+refuses integers outside 64 bits, floats that are too large, more than 254 levels and lone surrogates,
+and it lays a float's digits out in its own way.
 """
-import concurrent.futures, json, os, pathlib, random, re, subprocess, sys
+import concurrent.futures, decimal, json, math, os, pathlib, random, re, struct, subprocess, sys
 
 PROGRAM = pathlib.Path(__file__).parent.parent / "bazel-bin/json/json"
 LOW, HIGH = -(2**63), 2**63 - 1
@@ -19,16 +20,39 @@ class Refused(Exception):
     pass
 
 
+def shown(x):
+    """The float in this writer's layout. The digits are those of Python's `repr`, which are the fewest too."""
+    sign, digits, exponent = decimal.Decimal(repr(x)).normalize().as_tuple()
+    text = "".join(map(str, digits))
+    point = len(text) + exponent  # The digits before the point
+    sign = "-" if sign else ""
+    if x == 0:
+        return sign + "0.0"
+    if point > 16 or point < -4:
+        return sign + text[0] + ("." + text[1:] if len(text) > 1 else "") + f"e{point - 1:+d}"
+    if point <= 0:
+        return sign + "0." + "0" * -point + text
+    return sign + text[:point].ljust(point, "0") + "." + (text[point:] or "0")
+
+
 def compact(value):
     if isinstance(value, Pairs):
         return "{" + ",".join(compact(k) + ":" + compact(v) for k, v in value) + "}"
     if isinstance(value, list):
         return "[" + ",".join(map(compact, value)) + "]"
+    if isinstance(value, float):
+        return shown(value)
     return json.dumps(value, ensure_ascii=False)
 
 
 def refuse(_):
     raise Refused
+
+
+def real(text):
+    if math.isinf(float(text)):
+        raise Refused
+    return float(text)
 
 
 def integer(text):
@@ -51,7 +75,7 @@ def levels(value):
 def expected(data):
     """What Python gives for the bytes, or None if they should be refused."""
     try:
-        value = json.loads(data.decode("utf-8"), object_pairs_hook=Pairs, parse_float=refuse,
+        value = json.loads(data.decode("utf-8"), object_pairs_hook=Pairs, parse_float=real,
                            parse_constant=refuse, parse_int=integer)
         if levels(value) > 254:
             return None
@@ -81,7 +105,56 @@ def text(rng):
                    for _ in range(rng.choice([0, 1, 3, 8, 40])))
 
 
+def from_bits(bits):
+    return struct.unpack("<d", struct.pack("<Q", bits))[0]
+
+
+def finite(rng):
+    while True:
+        x = from_bits(rng.getrandbits(64))
+        if math.isfinite(x):
+            return x
+
+
+def a_float(rng):
+    return rng.choice([finite(rng), rng.uniform(-1000, 1000), round(rng.uniform(-1000, 1000), rng.randrange(6)),
+                       rng.uniform(0, 1) * 10.0 ** rng.randint(-8, 20), float(rng.randint(LOW, HIGH)), 0.0, -0.0, 0.1,
+                       1e16, 1e-5, 5e-324, 1.7976931348623157e308])
+
+
+def number_text(rng, x):
+    """The same float in other words, some of them with needless digits."""
+    if not isinstance(x, float):
+        return json.dumps(x)
+    text = rng.choice([repr(x), shown(x), f"{x:.17e}", f"{x:.25E}", f"{x:.40e}"])
+    if rng.random() < 0.2 and "e" not in text.lower():
+        text += rng.choice(["0", "000", "e0", "E+0", "e-00"])
+    return text
+
+
+def halfway(rng):
+    """The decimal between two floats, or one just above or below it, which only its last digit shows."""
+    bits = rng.choice([rng.getrandbits(63), rng.randrange(2047) << 52, rng.randrange(1 << 52)]) % (2047 << 52)
+    low, high = from_bits(bits), from_bits(bits + 1)
+    if math.isinf(high):
+        return repr(low)
+    with decimal.localcontext(decimal.Context(prec=1200, Emin=-2000, Emax=2000)):
+        middle = (decimal.Decimal(low) + decimal.Decimal(high)) / 2
+        text = f"{middle:e}"
+        number, exponent = text.split("e")
+        if "." not in number:
+            number += ".0"
+        nudge = rng.randrange(3)
+        if nudge == 1:
+            number += "0" * rng.choice([0, 5, 700]) + "1"
+        elif nudge == 2:
+            number = f"{middle * (1 - decimal.Decimal(10) ** -rng.choice([30, 900])):e}".split("e")[0]
+    return rng.choice(["", "-"]) + number + "e" + exponent
+
+
 def value(rng, depth):
+    if rng.random() < 0.15:
+        return a_float(rng)
     kind = rng.randrange(8 if depth else 5)
     if kind == 0:
         return rng.choice([None, True, False])
@@ -115,7 +188,7 @@ def spaced(rng, it):
         elif isinstance(it, list):
             body = "[" + (",".join(map(go, it)) or space()) + "]"
         else:
-            body = string(it) if isinstance(it, str) else json.dumps(it)
+            body = string(it) if isinstance(it, str) else number_text(rng, it)
         return space() + body + space()
     return go(it)
 
@@ -128,7 +201,7 @@ def spoiled(rng, data):
         if kind == 0:
             del data[at:at + 1]
         elif kind == 1:
-            data[at:at] = rng.choice([b",", b"]", b"[", b"}", b"{", b":", b'"', b"\\", b"0", b"-", b".5", b"e1",
+            data[at:at] = rng.choice([b",", b"]", b"[", b"}", b"{", b":", b'"', b"\\", b"0", b"-", b".5", b"e1", b".", b"E", b"e+",
                                       b"\xff", b"\xc0\x80", b"\xed\xa0\x80", b"\\ud800", b"\n", b"\x0b", b"null"])
         elif kind == 2 and at < len(data):
             data[at] = rng.randrange(256)
@@ -151,6 +224,13 @@ def groups(rng):
     yield "random documents, compact", [compact(v).encode() for v in random_values]
     yield "random documents, with space and escapes", [spaced(rng, v).encode() for v in random_values]
     yield "spoiled documents", [spoiled(rng, compact(v).encode()) for v in random_values * 2]
+    yield "500 random bit patterns each", [compact([finite(rng) for _ in range(500)]).encode() for _ in range(400)]
+    yield "500 floats each, in other words", [
+        ("[" + ",".join(number_text(rng, a_float(rng)) for _ in range(500)) + "]").encode() for _ in range(400)]
+    yield "100 halfway points each, or next to one", [
+        ("[" + ",".join(halfway(rng) for _ in range(100)) + "]").encode() for _ in range(300)]
+    yield "a number each, cut short or spoiled", [
+        spoiled(rng, number_text(rng, a_float(rng)).encode()) for _ in range(4000)]
     yield "nesting 0 to 260", [nested(d, kind, core).encode() for d in range(261) for kind in ("array", "object", "mixed")
                                for core in ("0", "[]", '"x"')]
     # The output's size is exact: just below, at and just above each power of two.
@@ -168,7 +248,11 @@ def groups(rng):
     yield "long lists", [("[" + ",".join(["1"] * 300_000) + "]").encode(),
                          ("{" + ",".join(['"k":""'] * 100_000) + "}").encode(), b" " * 1_000_000 + b"1"]
     yield "chosen texts", [t.encode("utf-8", "surrogatepass") if isinstance(t, str) else t for t in (
-        "", " ", "-", "-0", "00", "01", "-01", "+1", "1.0", "1.", ".5", "1e5", "1E+2", "0x1", "1 2", "NaN", "Infinity",
+        "", " ", "-", "-0", "00", "01", "-01", "+1", "1.0", "1.", ".5", "1e5", "1E+2", "0x1", "1e", "1e+", "1.e1", "1.5e", "-.5", "-e1", "01.5", "00.5", "-01e1", "1.5.5", "1e1e1", "1e1.5", "1.+5",
+        "0e999999999999", "1e400", "-1e400", "1e-400", "-1e-400", "1e99999999999999999999", "1e-99999999999999999999", "0.0", "-0.0", "0e0", "-0e0",
+        "1.7976931348623157e308", "1.7976931348623158e308", "1.7976931348623159e308", "179769313486231580793728971405301e277",
+        "2.2250738585072011e-308", "2.4703282292062327e-324", "2.4703282292062328e-324", "9007199254740993.0", "9007199254740993",
+        "1" * 5000 + ".5e-4990", "0." + "0" * 5000 + "1e5001", "0." + "3" * 5000, "9" * 400 + ".0", "9223372036854775808.0", "1e23", "8.5e15", "1 2", "NaN", "Infinity",
         "9223372036854775807", "9223372036854775808", "-9223372036854775808", "-9223372036854775809", "9" * 400,
         "0" * 400, "nul", "nulll", "True", "'a'", "[1,]", "[,1]", "[1 2]", "[", "]", "[}", '{"a"}', '{"a":}', '{a:1}',
         '{"a":1,}', '{"a":1 "b":2}', '{,}', '{1:2}', '"', '"\\', '"\\u12', '"\\u12g4"', '"\\x"', '"\\uD83D\\uDE00"',

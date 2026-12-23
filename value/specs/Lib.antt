@@ -4,6 +4,7 @@
 pub mod Grammar
 from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
 from Rattle.core.specs.Numbers.Decimal use of_integer
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.floats.specs use Finite, shown
 from Rattle.value.types use
     Array, Bool as Boolean, Float as Floating, Int, Null, Object, Str, Value, Value-Object-pair-list,
@@ -14,6 +15,7 @@ from RattleGenerated.Prelude use max
 from RattleIntegers.Integer use negsuc, pos, ◌≤ℤ◌
 from native.Bool use eqb, ltb
 from std.Bool use cond, false, true
+from std.Path use ◌≡◌
 from std.List use List, [], ◌++◌, ◌∷◌
 
 -- ---- Strings
@@ -87,8 +89,7 @@ abbrev mutual
   depth_members (Value-Object-pair-list-cons (Value-Object-pair-make _ value) rest) =
       max (depth value) (depth_members rest)
 
--- ---- Which of the values above a program can hold and JSON can write: integers of 64 bits,
--- finite floats of 64 bits, and strings in UTF-8.
+-- ---- Which of the values above are JSON: integers and finite floats of 64 bits, and strings in UTF-8
 
 abbrev mutual
   pub Valid : Value → Type 0
@@ -108,3 +109,20 @@ abbrev mutual
   Valid_members Value-Object-pair-list-nil = Unit {0}
   Valid_members (Value-Object-pair-list-cons (Value-Object-pair-make key value) rest) =
       IsUtf8 key × Valid value × Valid_members rest
+
+-- No NaN and no infinity anywhere. Of the values that a program can hold, only these can be written.
+abbrev mutual
+  pub AllFinite : Value → Type 0
+  AllFinite (Floating x) = is_finite x ≡ true
+  AllFinite (Array items) = AllFinite_items items
+  AllFinite (Object members) = AllFinite_members members
+  AllFinite _ = Unit {0}
+
+  pub AllFinite_items : Value-list → Type 0
+  AllFinite_items Value-list-nil = Unit {0}
+  AllFinite_items (Value-list-cons first rest) = AllFinite first × AllFinite_items rest
+
+  pub AllFinite_members : Value-Object-pair-list → Type 0
+  AllFinite_members Value-Object-pair-list-nil = Unit {0}
+  AllFinite_members (Value-Object-pair-list-cons (Value-Object-pair-make _ value) rest) =
+      AllFinite value × AllFinite_members rest

@@ -14,6 +14,7 @@ fn same(a: &Value, b: &Value) -> bool {
         (Value::Null, Value::Null) => true,
         (Value::Bool(a), Value::Bool(b)) => *a == *b,
         (Value::Int(a), Value::Int(b)) => *a == *b,
+        (Value::Float(a), Value::Float(b)) => a.to_bits() == b.to_bits(),
         (Value::Str(a), Value::Str(b)) => a.as_bytes() == b.as_bytes(),
         (Value::Array(a), Value::Array(b)) => {
             if a.len() != b.len() {
@@ -85,4 +86,32 @@ fn every_depth() {
 fn too_deep() {
     assert!(round_trip(&nested(255)).is_none());
     assert!(round_trip(&nested(1000)).is_none());
+}
+
+/// Bit for bit, so a zero keeps its sign.
+#[test]
+fn floats_come_back() {
+    let mut bits: u64 = 0x9e37_79b9_7f4a_7c15;
+    for _ in 0..200_000 {
+        bits ^= bits << 13;
+        bits ^= bits >> 7;
+        bits ^= bits << 17;
+        let x = f64::from_bits(bits);
+        if x.is_finite() {
+            check(&Value::Float(x));
+        }
+    }
+    // Around each power of two, where the float below is half as far away as the one above.
+    for field in 0..2047u64 {
+        for off in [0u64, 1, 2, 0xf_ffff_ffff_ffff, 0xf_ffff_ffff_fffe] {
+            check(&Value::Float(f64::from_bits(field << 52 | off)));
+            check(&Value::Float(f64::from_bits(1 << 63 | field << 52 | off)));
+        }
+    }
+}
+
+#[test]
+fn not_finite() {
+    assert!(round_trip(&Value::Float(f64::NAN)).is_none());
+    assert!(round_trip(&Value::Array(vec![Value::Null, Value::Float(f64::NEG_INFINITY)])).is_none());
 }

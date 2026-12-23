@@ -1,7 +1,7 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Copied from Rattle's library/core/proofs/Numbers/Floats/Fewest.antt, which other crates can't import.
--- Changed: the imports, and the search for the digits is left out.
+-- Changed: the imports, the search for the digits is left out, and `even_is_inside` and `shown_is_inside` are new.
 
 -- The fewest digits of a float end at the first place with a number between its halfway points.
 
@@ -11,11 +11,12 @@ from Rattle.floats.specs.Lemmas.Tens use ten_to_pos, tens_eq, tens_le
 from Rattle.core.specs.Numbers.FloatDigits use
     first_passing, first_place, halfway_above, halfway_below, least_at, most_at, nearest_at, scale,
     shortest, unit
+from Rattle.floats.specs use to_even
 from native.Bool use eqb, leb, leb-eq-true_iff
 from native.Nat use eq-or-lt_of_le, le_refl, mul-le-mul_right, mul-pos
-from std.Bool use Bool, false, true
-from std.Logic use inl, inr
-from std.Path use ap, ◌≡◌
+from std.Bool use Bool, false, true, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, ◌≡◌
 
 pub unit_pos : 0 < unit
 unit_pos = omega only
@@ -191,6 +192,29 @@ mod _ (m : ℕ) (is_narrow : Bool) (twos : ℕ) (m_pos : 0 < m) where
   stripped_some _ _ zero value not_zero = omega only (value, not_zero)
   stripped_some _ _ (suc _) _ _ = omega only
 
+abbrev moves : (m : ℕ) (is_narrow : Bool) (twos n place : ℕ) → Bool
+moves m is_narrow twos n place =
+    eqb (8 * m * scale twos place + unit) (2 * n * unit) && eqb (n % 2) 1
+    && leb (least_at m is_narrow twos place) (n - 1)
+
+-- Added: at a tie, the even one lies between the points too.
+even_is_inside : (m : ℕ) (is_narrow : Bool) (twos n place : ℕ)
+    → 0 < m
+    → IsInside (halfway_below m is_narrow) (halfway_above m) (m % 2) (scale twos place) (n * unit)
+    → IsInside (halfway_below m is_narrow) (halfway_above m) (m % 2) (scale twos place)
+      (to_even m is_narrow twos n place * unit)
+even_is_inside m is_narrow twos n place m_pos inside = elim (dec_eq-bool (moves m is_narrow twos n place)) [
+  | inl down ↦
+      let least : least_at m is_narrow twos place ≤ n - 1 = grind only down in
+      rw down (of_bounds m is_narrow twos m_pos place (n - 1) least
+        (omega only (bounds m is_narrow twos m_pos {p = place} {n = n} inside).1))
+  | inr stays ↦ rw stays inside
+]
+  where
+    dec_eq-bool : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+    dec_eq-bool true = inl refl
+    dec_eq-bool false = inr refl
+
 -- The float 0 is written as 0, which lies between its points too.
 pub shortest_is_inside : (m : ℕ) (is_narrow : Bool) (twos : ℕ)
     → let it = shortest m is_narrow twos in
@@ -198,3 +222,18 @@ pub shortest_is_inside : (m : ℕ) (is_narrow : Bool) (twos : ℕ)
 unfolding shortest
 shortest_is_inside zero _ _ = record { from = grind_qf only; to = omega only }
 shortest_is_inside (suc m) is_narrow twos = shortest_is_at (suc m) is_narrow twos (omega only)
+
+pub shortest_zero : (is_narrow : Bool) (twos : ℕ) → shortest zero is_narrow twos ≡ (0, 309)
+unfolding shortest
+shortest_zero _ _ = refl
+
+pub shown_is_inside : (m : ℕ) (is_narrow : Bool) (twos : ℕ)
+    → let it = shortest m is_narrow twos in
+      IsInside (halfway_below m is_narrow) (halfway_above m) (m % 2) (scale twos it.1)
+        (to_even m is_narrow twos it.0 it.1 * unit)
+shown_is_inside zero is_narrow twos =
+    let zero_is : shortest zero is_narrow twos ≡ (0, 309) = shortest_zero is_narrow twos in
+    let same : to_even zero is_narrow twos 0 309 ≡ 0 = grind_qf only in
+    rw (zero_is, same) (record { from = grind_qf only; to = omega only })
+shown_is_inside (suc m) is_narrow twos =
+    even_is_inside (suc m) is_narrow twos _ _ (omega only) (shortest_is_inside (suc m) is_narrow twos)

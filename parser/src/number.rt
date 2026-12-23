@@ -1,20 +1,52 @@
-//! Integers. A number with a fraction or an exponent is refused.
+//! Numbers. One with a fraction or an exponent is a float, and any other is an integer.
 
 use crate::error::{Failure, Problem};
+use ::value::Value;
 
-ghost { from Rattle.core.specs.Numbers.Decimal use AreDigits, of_integer };
-ghost { from Rattle.value.specs.Grammar use Integer };
-ghost { from RattleIntegers.Integer use ◌≤ℤ◌, negsuc, pos };
+ghost { from Rattle.core.specs.Numbers.Decimal use AreDigits };
+ghost { from Rattle.core.specs.Numbers.FloatText use without_sign };
+ghost { from Rattle.floats.specs use Exponent, Fraction };
+ghost { from Rattle.value.specs use Valid, depth, render };
+ghost { from Rattle.value.specs.Grammar use Json };
+ghost { from Rattle.value.types use Value };
 
-/// Reads the integer that `text` starts with.
-pub(crate) fn read_int(text: &[u8]) -> Result<(i64, &[u8]), Failure>
+/// Reads the number that `text` starts with.
+pub(crate) fn read_number(text: &[u8]) -> Result<(Value, &[u8]), Failure>
     ensures sound {
-        specs.IfOk result λ it. specs.After text.now it.1.now λ used. Integer used it.0
+        specs.IfOk result λ it. (depth it.0 ≡ 0) × specs.After text.now it.1.now λ used. Json used it.0
     }
     ensures complete {
-        (n : ℤ) (rest : List ℕ) → negsuc (2 ^ 63 - 1) ≤ℤ n → n ≤ℤ pos (2 ^ 63 - 1)
-        → text.now ≡ of_integer n ++ rest → specs.Ends rest
-        → specs.Gives result λ it. (it.0 ≡ n) × (it.1.now ≡ rest)
+        (v : Value) (rest : List ℕ) → specs.IsNumeric v → Valid v → text.now ≡ render v ++ rest → specs.Ends rest
+        → specs.Gives result λ it. (it.0 ≡ v) × (it.1.now ≡ rest)
+    }
+{
+    let (is_real, left) = match skip_number(text) {
+        Ok(it) => it,
+        Err(failure) => return Err(failure),
+    };
+    let bad = Failure { problem: Problem::OutOfRange, left: text.len() };
+    let Ok(used) = core::str::from_utf8(&text[..text.len() - left.len()]) else {
+        return Err(bad);
+    };
+    if is_real {
+        match used.parse::<f64>() {
+            Ok(x) => if x.is_finite() { Ok((Value::Float(x), left)) } else { Err(bad) },
+            Err(_) => Err(bad),
+        }
+    } else {
+        match used.parse::<i64>() {
+            Ok(n) => Ok((Value::Int(n), left)),
+            Err(_) => Err(bad),
+        }
+    }
+}
+
+/// Gives whether the number has a fraction or an exponent, and what follows it.
+fn skip_number(text: &[u8]) -> Result<(bool, &[u8]), Failure>
+    ensures sound { specs.IfOk result λ it. specs.After text.now it.1.now λ used. specs.IsNumber used it.0 }
+    ensures complete {
+        (used rest : List ℕ) (is_real : Bool) → specs.IsNumber used is_real → text.now ≡ used ++ rest → specs.Ends rest
+        → specs.Gives result λ it. (it.0 ≡ is_real) × (it.1.now ≡ rest)
     }
 {
     let digits = skip_minus(text);
@@ -30,16 +62,52 @@ pub(crate) fn read_int(text: &[u8]) -> Result<(i64, &[u8]), Failure>
             }
         }
     }
-    if let [b'.' | b'e' | b'E', ..] = left {
-        return Err(Failure { problem: Problem::NotAnInteger, left: left.len() });
-    }
-    let bad = Failure { problem: Problem::OutOfRange, left: text.len() };
-    let Ok(used) = core::str::from_utf8(&text[..text.len() - left.len()]) else {
-        return Err(bad);
+    let Some(middle) = skip_fraction(left) else {
+        return Err(Failure { problem: Problem::BadNumber, left: left.len() });
     };
-    match used.parse::<i64>() {
-        Ok(n) => Ok((n, left)),
-        Err(_) => Err(bad),
+    let Some(end) = skip_exponent(middle) else {
+        return Err(Failure { problem: Problem::BadNumber, left: middle.len() });
+    };
+    Ok((end.len() < left.len(), end))
+}
+
+/// Gives nothing if there is a point with no digit after it.
+fn skip_fraction(text: &[u8]) -> Option<&[u8]>
+    ensures sound { specs.IfSome result λ rest. specs.After text.now rest.now λ used. (used ≡ []) ⊎ Fraction used }
+    ensures complete {
+        (used rest : List ℕ) → (used ≡ []) ⊎ Fraction used → text.now ≡ used ++ rest → specs.NoDigit rest
+        → specs.NoPoint rest → specs.GivesSome result λ it. it.now ≡ rest
+    }
+{
+    let [b'.', digits @ ..] = text else {
+        return Some(text);
+    };
+    let left = skip_digits(digits);
+    if left.len() == digits.len() { None } else { Some(left) }
+}
+
+/// Gives nothing if there is an `e` with no digit after it.
+fn skip_exponent(text: &[u8]) -> Option<&[u8]>
+    ensures sound { specs.IfSome result λ rest. specs.After text.now rest.now λ used. (used ≡ []) ⊎ Exponent used }
+    ensures complete {
+        (used rest : List ℕ) → (used ≡ []) ⊎ Exponent used → text.now ≡ used ++ rest → specs.Ends rest
+        → specs.GivesSome result λ it. it.now ≡ rest
+    }
+{
+    let [b'e' | b'E', signed @ ..] = text else {
+        return Some(text);
+    };
+    let digits = skip_sign(signed);
+    let left = skip_digits(digits);
+    if left.len() == digits.len() { None } else { Some(left) }
+}
+
+fn skip_sign(text: &[u8]) -> &[u8]
+    ensures { result.now ≡ without_sign text.now }
+{
+    match text {
+        [b'+' | b'-', rest @ ..] => rest,
+        _ => text,
     }
 }
 

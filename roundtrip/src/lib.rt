@@ -5,12 +5,13 @@
 
 use value::Value;
 
-ghost { from Rattle.value.specs use depth };
+ghost { from Rattle.value.specs use AllFinite, depth };
 
 /// Its contract holds for every `Value` that a program can hold.
 pub fn round_trip(value: &Value) -> Option<Value>
-    ensures same { depth value.now ≤ 254 → result ≡ Some value.now }
+    ensures same { depth value.now ≤ 254 → AllFinite value.now → result ≡ Some value.now }
     ensures too_deep { 254 < depth value.now → result ≡ None }
+    ensures not_finite { ¬ AllFinite value.now → result ≡ None }
 {
     match writer::write(value) {
         Ok(text) => match parser::parse(&text) {

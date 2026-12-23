@@ -9,3 +9,4 @@ pub mod Digits
 pub mod ReadsBack
 pub mod Layout
 pub mod Shown
+pub mod Ties

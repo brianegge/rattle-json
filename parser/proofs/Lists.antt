@@ -78,19 +78,19 @@ value-read_items-returns-then-skip_space-eq93-clause-sound known =
       (used ++ [ 93 ], splits ∙ ap (used ++◌) bracket ∙ sym (append_assoc used [ 93 ] _),
         subst (λ l. Json (91 ∷ (used ++ [ 93 ])) (Array (Value-list-back l))) (sym none-yet) (empty_array space)))
 
-starts_item : (all : List Value) (rest text : List ℕ) → text ≡ render_items (Value-list-back all) ++ [ 93 ] ++ rest
+starts_item : (all : List Value) → Valid_items (Value-list-back all) → (rest text : List ℕ) → text ≡ render_items (Value-list-back all) ++ [ 93 ] ++ rest
     → all ≢ [] → (c : ℕ) × (more : List ℕ) × (text ≡ c ∷ more) × Starts c × StartsWithNoSpace text
-starts_item [] _ _ _ some = absurd (some refl)
-starts_item (v ∷ []) rest text is _ =
-    let (c, more, starts, range) = value_start v in
+starts_item [] _ _ _ _ some = absurd (some refl)
+starts_item (v ∷ []) (v-valid, _) rest text is _ =
+    let (c, more, starts, range) = value_start v v-valid in
     (c, more ++ [ 93 ] ++ rest, is ∙ ap (λ l. l ++ [ 93 ] ++ rest) starts, range,
-      subst StartsWithNoSpace (sym (is ∙ append_assoc (render v) [ 93 ] rest)) (no_space v (93 ∷ rest)))
-starts_item (v ∷ w ∷ others) rest text is _ =
+      subst StartsWithNoSpace (sym (is ∙ append_assoc (render v) [ 93 ] rest)) (no_space v v-valid (93 ∷ rest)))
+starts_item (v ∷ w ∷ others) (v-valid, _) rest text is _ =
     let later = render_items (Value-list-back (w ∷ others)) in
     let grouped : text ≡ render v ++ (44 ∷ (later ++ [ 93 ] ++ rest)) = is ∙ grind only append_assoc in
-    let (c, more, starts, range) = value_start v in
+    let (c, more, starts, range) = value_start v v-valid in
     (c, more ++ (44 ∷ (later ++ [ 93 ] ++ rest)), grouped ∙ ap (λ l. l ++ (44 ∷ (later ++ [ 93 ] ++ rest))) starts, range,
-      subst StartsWithNoSpace (sym grouped) (no_space v (44 ∷ (later ++ [ 93 ] ++ rest))))
+      subst StartsWithNoSpace (sym grouped) (no_space v v-valid (44 ∷ (later ++ [ 93 ] ++ rest))))
 
 pub value-read_items-returns-then-skip_space-eq93-clause-complete {𝓁} : needs.value-read_items-returns-then-skip_space-eq93-clause-complete-goal {𝓁}
 value-read_items-returns-then-skip_space-eq93-clause-complete known all rest valid deep is =
@@ -104,7 +104,7 @@ value-read_items-returns-then-skip_space-eq93-clause-complete known all rest val
         let same = known.skip_space.ensures.none (subst StartsWithNoSpace (sym text-is) (λ space. omega only space)) in
         (known.new-items.ensures.value ∙ empty, ap (drop 1) (sym bracket ∙ same ∙ text-is))
     by (v ∷ others) full =
-        let (c, more, text-is, range, none) = starts_item all rest known.args.text.now is (λ e. grind only (e, full)) in
+        let (c, more, text-is, range, none) = starts_item all valid rest known.args.text.now is (λ e. grind only (e, full)) in
         let bracket = first_is known.element-value.starts known.middle-rest.ensures.rest known.if-skip_space-eq93.is in
         let c-is : c ≡ 93 = grind only (sym text-is ∙ sym (known.skip_space.ensures.none none) ∙ bracket) in
         absurd (omega only (c-is, range))

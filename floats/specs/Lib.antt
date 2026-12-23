@@ -2,16 +2,16 @@
 -- A text is the list of its bytes. The numbers below are ASCII codes.
 
 pub mod Lemmas
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
 from Rattle.core.specs.Numbers.Decimal use AreDigits, minus, of_natural
 from Rattle.core.specs.Numbers.F64 use from_bits, to_bits
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
-from Rattle.core.specs.Numbers.FloatDigits use binary64, digits_of, last_digits
+from Rattle.core.specs.Numbers.FloatDigits use binary64, digits_of, last_digits, least_at, scale, unit
 from Rattle.core.specs.Numbers.FloatText use float_of
 from RattleIeee.Float use Float
-from native.Bool use eqb, ltb
+from native.Bool use eqb, leb, ltb
 from native.List use length
-from std.Bool use cond, true
+from std.Bool use Bool, cond, true, ◌&&◌
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌, ◌≢◌
 from std.Option use Option, none, some
@@ -47,11 +47,27 @@ layout n place =
       (scientific digits ([ 101, 45 ] ++ of_natural (place - (count + 308))))
       (plain n place))
 
--- `digits_of` gives the fewest digits that are read back as the float, and of those the nearest.
+-- `digits_of` gives the fewest digits that are read back as the float, and of those the nearest. If n and n - 1
+-- are as near, it gives n. This gives the even one, if it is read back too. The float is m * 2 ^ (twos - 1074).
+abbrev pub to_even : (m : ℕ) (is_narrow : Bool) (twos n place : ℕ) → ℕ
+to_even m is_narrow twos n place =
+    cond (eqb (8 * m * scale twos place + unit) (2 * n * unit) && eqb (n % 2) 1
+      && leb (least_at m is_narrow twos place) (n - 1)) (n - 1) n
+
+abbrev pub digits_shown : (bits : ℕ) → Option (ℕ × ℕ)
+digits_shown bits =
+    let field = bits % 2 ^ 63 / 2 ^ 52 in
+    let fraction = bits % 2 ^ 52 in
+    let m = cond (eqb field 0) fraction (2 ^ 52 + fraction) in
+    elim (digits_of binary64 bits) [
+      | some it ↦ some (to_even m (eqb fraction 0 && ltb 1 field) (field - 1) it.0 it.1, it.1)
+      | none ↦ none
+    ]
+
 abbrev pub shown : Float → List ℕ
 shown x =
     cond (ltb (to_bits x) (2 ^ 63)) [] [ minus ]
-    ++ elim (digits_of binary64 (to_bits x)) [ some it ↦ layout it.0 it.1 | none ↦ [] ]
+    ++ elim (digits_shown (to_bits x)) [ some it ↦ layout it.0 it.1 | none ↦ [] ]
 
 -- ---- Reading (RFC 8259, section 6)
 

@@ -18,13 +18,15 @@ pub from Rattle.parser.crate.proofs.Lists use
     value-read_members-returns-then-rest-eq125-clause-sound,
     value-read_members-returns-then-skip_space-eq125-clause-sound
 pub from Rattle.parser.crate.proofs.Numbers use
-    number-read_int-returns-clause-complete, number-read_int-returns-clause-sound,
-    number-read_int-returns-else-from_utf8-clause-complete,
-    number-read_int-returns-else-len-ge1-clause-complete,
-    number-read_int-returns-then-left-eq69-clause-complete,
-    number-read_int-returns-then-len-gt1-clause-complete,
-    number-read_int-returns-then-len-len-clause-complete, number-skip_digits-digits-preserved,
-    number-skip_digits-returns-clause-used
+    number-read_number-returns-clause-complete, number-read_number-returns-clause-sound,
+    number-read_number-returns-else-from_utf8-clause-complete,
+    number-read_number-returns-in-Err-clause-complete, number-skip_digits-digits-preserved,
+    number-skip_digits-returns-clause-used, number-skip_exponent-returns-clause-complete,
+    number-skip_exponent-returns-clause-sound, number-skip_fraction-returns-clause-complete,
+    number-skip_fraction-returns-clause-sound, number-skip_number-returns-clause-complete,
+    number-skip_number-returns-clause-sound,
+    number-skip_number-returns-else-skip_exponent-clause-complete,
+    number-skip_number-returns-else-skip_fraction-clause-complete
 pub from Rattle.parser.crate.proofs.Strings use
     string-read_chars-chars-preserved, string-read_chars-returns-in-Err-clause-complete,
     string-read_chars-returns-in_34-clause-complete, string-read_chars-returns-in_34-clause-sound,
@@ -35,6 +37,7 @@ pub from Rattle.parser.crate.proofs.Strings use
 pub from Rattle.parser.crate.proofs.Values use
     value-read_member-returns-clause-sound, value-read_spaced-returns-clause-complete,
     value-read_spaced-returns-clause-sound, value-read_value-returns-clause-sound,
+    value-read_value-returns-else-len-ge1-clause-complete,
     value-read_value-returns-in-Some-2-clause-complete,
     value-read_value-returns-in-Some-2-clause-sound,
     value-read_value-returns-in-Some-3-clause-complete,

@@ -3,7 +3,7 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌≤◌
 from Rattle.buffer.specs use Buffer
 from Rattle.value.specs use
-    Valid_items, Valid_members, depth_items, depth_members, escape_all, render_items, render_members
+    AllFinite_items, AllFinite_members, Valid_items, Valid_members, depth_items, depth_members, escape_all, render_items, render_members
 from Rattle.value.types use
     Array, Bool as Boolean, Float as Floating, Int, Null, Object, Str, Value, Value-Object-pair,
     Value-Object-pair-list, Value-Object-pair-list-back, Value-Object-pair-list-cons,
@@ -57,7 +57,8 @@ put_items = record {
         ≡ leb (now.around + depth_items (Value-list-back now.args.items.now)) 254)
       × now.around ≤ now.out.old.room
       × weight_items (Value-list-back now.left.now) ≤ weight_items (Value-list-back now.args.items.now)
-      × (Valid_items (Value-list-back now.left.now) ↔ Valid_items (Value-list-back now.args.items.now));
+      × (Valid_items (Value-list-back now.left.now) → Valid_items (Value-list-back now.args.items.now))
+      × (AllFinite_items (Value-list-back now.left.now) ↔ AllFinite_items (Value-list-back now.args.items.now));
   items-measure = λ now. length now.left;
 }
 
@@ -72,7 +73,9 @@ put_members = record {
       × weight_members (Value-Object-pair-list-back now.left.now)
         ≤ weight_members (Value-Object-pair-list-back now.args.members.now)
       × (Valid_members (Value-Object-pair-list-back now.left.now)
-        ↔ Valid_members (Value-Object-pair-list-back now.args.members.now));
+        → Valid_members (Value-Object-pair-list-back now.args.members.now))
+      × (AllFinite_members (Value-Object-pair-list-back now.left.now)
+        ↔ AllFinite_members (Value-Object-pair-list-back now.args.members.now));
   members-measure = λ now. length now.left;
 }
 
@@ -94,3 +97,9 @@ float-without_last-size _ count = count
 
 abbrev pub float-put_last-size : MutValue Buffer → ℕ → ℕ → ℕ
 float-put_last-size _ _ count = count
+
+abbrev pub float-is_fives-size : ℕ → ℕ → ℕ → ℕ
+float-is_fives-size _ count _ = count
+
+abbrev pub float-halve-size : ℕ → ℕ
+float-halve-size m = m

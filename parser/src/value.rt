@@ -3,7 +3,7 @@
 //! `keys` is the cache for objects' keys. `levels` counts how many more arrays and objects may nest here. Only nesting makes calls nest.
 
 use crate::error::{Failure, Problem};
-use crate::number::read_int;
+use crate::number::read_number;
 use crate::string::{read_key, read_string};
 use cache::{Cache, Fnv};
 use value::Value;
@@ -73,10 +73,7 @@ fn read_value<'a>(keys: &mut Cache<Fnv>, text: &'a [u8], levels: usize) -> Resul
             Err(failure) => Err(failure),
         };
     }
-    match read_int(text) {
-        Ok((n, rest)) => Ok((Value::Int(n), rest)),
-        Err(failure) => Err(failure),
-    }
+    read_number(text)
 }
 
 /// Reads what follows an array's `[`, up to and with its `]`.

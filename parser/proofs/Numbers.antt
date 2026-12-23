@@ -1,25 +1,35 @@
--- The digits that `read_int` finds are the ones that `of_integer` wrote.
+-- The number reader takes exactly a number of the grammar, and reads back the ones that were written.
 from RattleGenerated.Prelude use ThisTarget
 mod Numbers ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral, last_digit, reads_integer
+from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral, reads_integer
 from Rattle.core.specs.Lemmas.Text.Characters use utf8_of_ascii
 from Rattle.core.specs.Numbers.Decimal use
     AreDigits, IsNumeral, ReadsAsInteger, digit, of_integer, of_natural, value_after
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.core.specs.Numbers.FloatText use binary64, float_of, without_sign
 from Rattle.core.specs.Text.Str use IsAscii
 from Rattle.core.specs.Text.Utf8 use IsUtf8
-from RattleGenerated.Prelude use Err, Ok, Result
+from Rattle.floats.specs use Exponent, Finite, Fraction, IsReal, shown
+from Rattle.floats.specs.Lemmas.Layout use digit_first
+from Rattle.floats.specs.Lemmas.Shown use only_zero, shown_is, shown_reads
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
 use Rattle.parser.crate.needs as needs
-from Rattle.parser.crate.proofs.Strings use impossible, so_gives, so_ok, unless_ok
-from Rattle.parser.specs use Ends, NoDigit, Unsigned
-from Rattle.value.specs.Grammar use Integer
+from Rattle.parser.crate.proofs.Strings use if_gives, if_ok, impossible, so_gives, so_ok, unless_ok
+from Rattle.parser.specs use
+    After, Ends, GivesSome, IfSome, IsNumber, IsNumeric, NoDigit, NoPoint, Unsigned
+from Rattle.value.specs use Valid, render
+from Rattle.value.specs.Grammar use Integer, integer, real
+from Rattle.value.types use Array, Bool as Boolean, Float as Floating, Int, Null, Object, Str, Value
+from RattleIeee.Float use Float
 from RattleIntegers.Integer use negsuc, pos, ℤ, ◌+ℤ◌, ◌≤ℤ◌
 from native.Bool use ltb
 from native.List use drop, length, length-append, take
-from std.Bool use cond
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], append_cancel_right, append-nil, append_assoc, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Option use some as just
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 pub append_digits : (one two : List ℕ) → AreDigits one → AreDigits two → AreDigits (one ++ two)
@@ -41,48 +51,6 @@ one_split (c ∷ one) (d ∷ two) rest left (_, are-1) (_, are-2) none-1 none-2 
 ends_no_digit : (rest : List ℕ) → Ends rest → NoDigit rest
 ends_no_digit [] _ = _
 ends_no_digit (c ∷ _) ends = omega
-
-no_minus : (one rest more : List ℕ) → one ≢ [] → AreDigits one → one ++ rest ≢ 45 ∷ more
-no_minus [] _ _ some _ _ = some refl
-no_minus (c ∷ _) _ _ _ (digit-is, _) is = absurd grind
-
-shorter : (n rest-digit : ℕ) (rest front : List ℕ) → of_natural (n / 10) ≡ front → 10 ≤ n
-    → 48 ∷ rest ≡ front ++ [ rest-digit ]
-    → ((more : List ℕ) → of_natural (n / 10) ≡ 48 ∷ more → more ≡ []) → ⊥
-shorter n last rest [] front-is large whole only = (is_numeral (n / 10)).0 front-is
-shorter n last rest (c ∷ front) front-is large whole only =
-    let c-is : c ≡ 48 = grind in
-    let none-left = only front (front-is ∙ ap (λ d. d ∷ front) c-is) in
-    let value : value_after 0 (of_natural (n / 10)) ≡ 0 = grind in
-    omega only (value, (is_numeral (n / 10)).2, large)
-
-only_zero : (fuel n : ℕ) → n ≤ fuel → (rest : List ℕ) → of_natural n ≡ 48 ∷ rest → rest ≡ []
-only_zero zero n fits rest is = grind (last_digit n)
-only_zero (suc fuel) n fits rest is = elim cases [
-  | inl small ↦ grind (last_digit n)
-  | inr large ↦ absurd (shorter n (digit (n % 10)) rest (of_natural (n / 10)) refl large
-        (sym is ∙ grind (last_digit n)) (only_zero fuel (n / 10) omega))
-]
-  where
-    cases : (n < 10) ⊎ (10 ≤ n)
-    cases = omega
-
--- What `read_int` finds in the text of an integer
-pub found : (n : ℤ) (rest text digits left used : List ℕ) → text ≡ of_integer n ++ rest → Ends rest
-    → Unsigned text digits → digits ≡ used ++ left → AreDigits used → NoDigit left
-    → (m : ℕ) × (used ≡ of_natural m) × (left ≡ rest)
-found (pos m) rest text digits left used is ends (inl minus-is) splits are none-left =
-    absurd (no_minus (of_natural m) rest digits (is_numeral m).0 (is_numeral m).1 (sym is ∙ minus-is))
-found (pos m) rest text digits left used is ends (inr (same, _)) splits are none-left =
-    let (used-is, left-is) = one_split used (of_natural m) left rest are (is_numeral m).1 none-left (ends_no_digit rest ends)
-        (sym splits ∙ sym same ∙ is) in
-    (m, used-is, left-is)
-found (negsuc m) rest text digits left used is ends (inl minus-is) splits are none-left =
-    let (used-is, left-is) = one_split used (of_natural (suc m)) left rest are (is_numeral (suc m)).1 none-left
-        (ends_no_digit rest ends) (sym splits ∙ ap (drop 1) (sym minus-is ∙ is)) in
-    (suc m, used-is, left-is)
-found (negsuc m) rest text digits left used is ends (inr (_, not-minus)) splits are none-left =
-    absurd (not-minus (of_natural (suc m) ++ rest) is)
 
 pub number-skip_digits-digits-preserved {𝓁} : needs.number-skip_digits-digits-preserved-goal {𝓁}
 number-skip_digits-digits-preserved known =
@@ -106,35 +74,27 @@ take_front one left = subst (λ n. take n (one ++ left) ≡ one) (sym count) (fr
     front [] = refl
     front (c ∷ one) = ap (λ l. c ∷ l) (front one)
 
--- The part of the text that is handed to `parse`
-cut : (text digits left used part : List ℕ) → Unsigned text digits → digits ≡ used ++ left
-    → part ≡ take (length text - length left) text
-    → (text ≡ part ++ left) × ((part ≡ used) ⊎ (part ≡ 45 ∷ used))
-cut text digits left used part (inl minus-is) splits part-is =
-    let whole : text ≡ (45 ∷ used) ++ left = minus-is ∙ ap (λ l. 45 ∷ l) splits in
-    let same : part ≡ 45 ∷ used = part-is ∙ ap (λ t. take (length t - length left) t) whole ∙ take_front (45 ∷ used) left in
-    (whole ∙ ap (λ l. l ++ left) (sym same), inr same)
-cut text digits left used part (inr (text-is, _)) splits part-is =
-    let whole : text ≡ used ++ left = text-is ∙ splits in
-    let same : part ≡ used = part-is ∙ ap (λ t. take (length t - length left) t) whole ∙ take_front used left in
-    (whole ∙ ap (λ l. l ++ left) (sym same), inl same)
+-- ---- Bytes that are ASCII
 
-ascii : (used : List ℕ) → AreDigits used → IsAscii used
+Low : List ℕ → Type 0
+Low [] = Unit {0}
+Low (c ∷ rest) = c < 128 × Low rest
+
+low_joined : (one two : List ℕ) → Low one → Low two → Low (one ++ two)
+unfolding Low
+low_joined [] _ _ two-are = two-are
+low_joined (c ∷ rest) two (is, are) two-are = (is, low_joined rest two are two-are)
+
+low_digits : (digits : List ℕ) → AreDigits digits → Low digits
+unfolding Low
+low_digits [] _ = tt
+low_digits (c ∷ rest) (is, are) = (omega only is, low_digits rest are)
+
+ascii : (text : List ℕ) → Low text → IsAscii text
+unfolding Low
 ascii [] _ i byte below at = absurd omega
-ascii (c ∷ used) (is, are) zero byte below at = grind
-ascii (c ∷ used) (is, are) (suc i) byte below at = ascii used are i byte omega at
-
-minus_ascii : (used : List ℕ) → AreDigits used → IsAscii (45 ∷ used)
-minus_ascii used are zero byte below at = grind
-minus_ascii used are (suc i) byte below at = ascii used are i byte omega at
-
-part_utf8 : (part used : List ℕ) → AreDigits used → (part ≡ used) ⊎ (part ≡ 45 ∷ used) → IsUtf8 part
-part_utf8 part used are (inl same) = subst IsUtf8 (sym same) (utf8_of_ascii used (ascii used are))
-part_utf8 part used are (inr same) = subst IsUtf8 (sym same) (utf8_of_ascii (45 ∷ used) (minus_ascii used are))
-
-head_is : (c : ℕ) (tail used left : List ℕ) → c ∷ tail ≡ used ++ left → 1 ≤ length used → (front : List ℕ) × (used ≡ c ∷ front)
-head_is c tail [] left _ some = absurd omega
-head_is c tail (d ∷ front) left is _ = (front, grind)
+ascii (c ∷ rest) (is, are) zero byte below at = grind
+ascii (c ∷ rest) (is, are) (suc i) byte below at = ascii rest are i byte omega at
 
 -- What `parse` accepts here is an integer of the grammar.
 as_grammar : (part used : List ℕ) (n : ℤ) → ReadsAsInteger (2 ^ 63 - 1) part n → AreDigits used
@@ -165,98 +125,491 @@ accepted : {T E : Type 0} {result : Result T E} {it : T} {P : T → Type 0} {Q :
     → result ≡ Ok it → elim result [ Ok text ↦ P text | Err _ ↦ Q ] → P it
 accepted {P} {Q} is holds = subst (λ r. elim r [ Ok text ↦ P text | Err _ ↦ Q ]) is holds
 
-some_digits : (used : List ℕ) (m : ℕ) → used ≡ of_natural m → 1 ≤ length used
-some_digits [] m is = absurd ((is_numeral m).0 (sym is))
-some_digits (_ ∷ _) _ _ = omega
 
-pub number-read_int-returns-then-len-len-clause-complete {𝓁} : needs.number-read_int-returns-then-len-len-clause-complete-goal {𝓁}
-number-read_int-returns-then-len-len-clause-complete known n rest low high is ends =
-    let (used, splits, are) = known.skip_digits-left.ensures.used in
-    let (m, used-is, left-is) = found n rest known.args.text.now known.skip_minus-digits.result.now
-        known.skip_digits-left.result.now used is ends known.skip_minus-digits.ensures.value splits are known.skip_digits-left.ensures.stops in
-    let count = ap length splits ∙ length-append used known.skip_digits-left.result.now in
-    let some = some_digits used m used-is in
-    omega only (known.if-len-len.is, known.len.ensures.value, known.len-then-len-ge1.ensures.value, count, some)
+-- ---- What a number starts with, part by part
 
-pub number-read_int-returns-then-len-gt1-clause-complete {𝓁} : needs.number-read_int-returns-then-len-gt1-clause-complete-goal {𝓁}
-number-read_int-returns-then-len-gt1-clause-complete known n rest low high is ends =
-    let (used, splits, are) = known.skip_digits-left.ensures.used in
-    let (m, used-is, left-is) = found n rest known.args.text.now known.skip_minus-digits.result.now
-        known.skip_digits-left.result.now used is ends known.skip_minus-digits.ensures.value splits are known.skip_digits-left.ensures.stops in
-    let count = ap length splits ∙ length-append used known.skip_digits-left.result.now in
-    let some = some_digits used m used-is in
-    let (front, front-is) = head_is known.element-digits.value _ used _ (sym known.element-digits.starts ∙ splits) some in
-    let none-left = only_zero m m omega front (sym used-is ∙ front-is ∙ ap (λ c. c ∷ front) known.if-c-eq48.is) in
-    omega only (known.if-len-gt1.is, known.len-then-c-eq48.ensures.value, known.len-then-c-eq48-2.ensures.value, count,
-      ap length front-is, ap length none-left)
+exponent_starts : (exponent rest : List ℕ) → (exponent ≡ []) ⊎ Exponent exponent → Ends rest
+    → NoDigit (exponent ++ rest) × NoPoint (exponent ++ rest)
+exponent_starts exponent [] (inl none) _ = rw none (tt, tt)
+exponent_starts exponent (c ∷ _) (inl none) ends = rw none (omega only ends, λ same. omega only (ends, same))
+exponent_starts exponent rest (inr (mark, sign, digits, is, marks, _, _, _)) _ =
+    rw is (omega only marks, λ same. omega only (marks, same))
 
-pub number-read_int-returns-else-len-ge1-clause-complete {𝓁} : needs.number-read_int-returns-else-len-ge1-clause-complete-goal {𝓁}
-number-read_int-returns-else-len-ge1-clause-complete known n rest low high is ends =
-    let (used, splits, are) = known.skip_digits-left.ensures.used in
-    let (m, used-is, left-is) = found n rest known.args.text.now known.skip_minus-digits.result.now
-        known.skip_digits-left.result.now used is ends known.skip_minus-digits.ensures.value splits are known.skip_digits-left.ensures.stops in
-    let count = ap length splits ∙ length-append used known.skip_digits-left.result.now in
-    let some = some_digits used m used-is in
-    omega only (known.if-len-ge1.is, count, some)
+fraction_starts : (fraction after : List ℕ) → (fraction ≡ []) ⊎ Fraction fraction → NoDigit after
+    → NoDigit (fraction ++ after)
+fraction_starts fraction after (inl none) stops = rw none stops
+fraction_starts fraction after (inr (digits, is, _, _)) _ = rw is (omega only)
 
-pub number-read_int-returns-then-left-eq69-clause-complete {𝓁} : needs.number-read_int-returns-then-left-eq69-clause-complete-goal {𝓁}
-number-read_int-returns-then-left-eq69-clause-complete known n rest low high is ends =
-    let (used, splits, are) = known.skip_digits-left.ensures.used in
-    let (m, used-is, left-is) = found n rest known.args.text.now known.skip_minus-digits.result.now
-        known.skip_digits-left.result.now used is ends known.skip_minus-digits.ensures.value splits are known.skip_digits-left.ensures.stops in
-    let count = ap length splits ∙ length-append used known.skip_digits-left.result.now in
-    let some = some_digits used m used-is in
-    let ends : Ends (known.element-left.value ∷ drop 1 known.skip_digits-left.result.now) =
-        subst Ends (sym left-is ∙ known.element-left.starts) ends in
-    elim known.after-if-left-eq46.branch [
-      | inl way ↦ omega only (way.if-left-eq46.is, ends)
-      | inr (inl way) ↦ omega only (way.if-left-eq101.is, ends)
-      | inr (inr way) ↦ omega only (way.if-left-eq69.is, ends)
+-- What is left after the digits of the whole part is the rest of the number.
+split_number : (text digits used left sign whole after : List ℕ)
+    → text ≡ sign ++ (whole ++ after)
+    → (sign ≡ []) ⊎ (sign ≡ [ 45 ])
+    → whole ≢ []
+    → AreDigits whole
+    → NoDigit after
+    → Unsigned text digits
+    → digits ≡ used ++ left
+    → AreDigits used
+    → NoDigit left
+    → (used ≡ whole) × (left ≡ after)
+split_number text digits used left sign [] after is signs filled are none-1 minus splits used-are none-2 = absurd (filled refl)
+split_number text digits used left sign (c ∷ whole) after is signs filled are none-1 minus splits used-are none-2 =
+    let same : digits ≡ (c ∷ whole) ++ after = elim signs [
+      | inl positive ↦ elim minus [
+          | inl minus-is ↦ absurd (omega only (are.0, ap first_or (sym minus-is ∙ is ∙ ap (λ s. s ++ ((c ∷ whole) ++ after)) positive)))
+          | inr plain ↦ sym plain.0 ∙ is ∙ ap (λ s. s ++ ((c ∷ whole) ++ after)) positive
+        ]
+      | inr negative ↦
+          let text-is : text ≡ 45 ∷ ((c ∷ whole) ++ after) = is ∙ ap (λ s. s ++ ((c ∷ whole) ++ after)) negative in
+          elim minus [
+            | inl minus-is ↦ ap (drop 1) (sym minus-is ∙ text-is)
+            | inr plain ↦ absurd (plain.1 _ text-is)
+          ]
+    ] in
+    one_split used (c ∷ whole) left after used-are are none-2 none-1 (sym splits ∙ same)
+  where
+    first_or : List ℕ → ℕ
+    first_or [] = 0
+    first_or (d ∷ _) = d
+
+-- ---- Fractions
+
+mod _ {A : Type 0} {result : Option A} {Holds : A → Type 0} where
+  so_some : {it : A} → result ≡ Some it → Holds it → IfSome result Holds
+  so_some is holds = subst (λ r. IfSome r Holds) (sym is) holds
+
+  if_some : {it : A} → result ≡ Some it → IfSome result Holds → Holds it
+  if_some is holds = subst (λ r. IfSome r Holds) is holds
+
+  unless_some : result ≡ None → IfSome result Holds
+  unless_some is = subst (λ r. IfSome r Holds) (sym is) _
+
+  so_gives_some : {it : A} → result ≡ Some it → Holds it → GivesSome result Holds
+  so_gives_some is holds = subst (λ r. GivesSome r Holds) (sym is) holds
+
+  gives_some : {it : A} → result ≡ Some it → GivesSome result Holds → Holds it
+  gives_some is holds = subst (λ r. GivesSome r Holds) is holds
+
+  gives_none : result ≡ None → GivesSome result Holds → ⊥
+  gives_none is holds = subst (λ r. GivesSome r Holds) is holds
+
+not_empty : (digits left all : List ℕ) → all ≡ digits ++ left → ¬ (length left ≡ length all) → digits ≢ []
+not_empty digits left all is differ none = differ (ap length (sym (is ∙ ap (λ d. d ++ left) none)))
+
+-- A run of digits, then something else: the digits and what follows are found.
+run_of_digits : (digits rest used left all : List ℕ)
+    → all ≡ digits ++ rest → digits ≢ [] → AreDigits digits → NoDigit rest
+    → all ≡ used ++ left → AreDigits used → NoDigit left
+    → (left ≡ rest) × ¬ (length left ≡ length all)
+run_of_digits digits rest used left all is filled are stops splits used-are left-stops =
+    let (used-is, left-is) = one_split used digits left rest used-are are left-stops stops (sym splits ∙ is) in
+    (left-is, λ same.
+      let count = ap length splits ∙ length-append used left in
+      filled (short digits (omega only (same, count, ap length used-is))))
+
+pub number-skip_fraction-returns-clause-sound {𝓁} : needs.number-skip_fraction-returns-clause-sound-goal {𝓁}
+number-skip_fraction-returns-clause-sound known = elim known.if-len-len.branch [
+  | inl way ↦ unless_some way.value-is
+  | inr way ↦
+      let (digits, splits, are) = known.skip_digits-left.ensures.used in
+      let text-is : known.args.text.now ≡ 46 ∷ known.middle-digits.result.now =
+        grind only (known.element-text.starts, known.if-text-eq46.is, known.middle-digits.ensures.rest) in
+      let filled = not_empty digits known.skip_digits-left.result.now known.middle-digits.result.now splits
+          (λ same. way.if-len-len.is (known.len.ensures.value ∙ same ∙ sym known.len-2.ensures.value)) in
+      so_some way.value-is (46 ∷ digits, text-is ∙ ap (λ l. 46 ∷ l) splits, inr (digits, refl, filled, are))
+]
+
+pub number-skip_fraction-returns-clause-complete {𝓁} : needs.number-skip_fraction-returns-clause-complete-goal {𝓁}
+number-skip_fraction-returns-clause-complete known used rest which is stops no_point =
+    let text-is : known.args.text.now ≡ 46 ∷ known.middle-digits.result.now =
+      grind only (known.element-text.starts, known.if-text-eq46.is, known.middle-digits.ensures.rest) in
+    elim which [
+      | inl none ↦
+          absurd (subst NoPoint (ap (λ u. u ++ rest) (sym none) ∙ sym is ∙ text-is) no_point refl)
+      | inr it ↦
+          let (digits, used-is, filled, are) = it in
+          let (found, splits, found-are) = known.skip_digits-left.ensures.used in
+          let all-is : known.middle-digits.result.now ≡ digits ++ rest =
+            ap (drop 1) (sym text-is ∙ is ∙ ap (λ u. u ++ rest) used-is) in
+          let (left-is, differ) = run_of_digits digits rest found known.skip_digits-left.result.now
+              known.middle-digits.result.now all-is filled are stops splits found-are known.skip_digits-left.ensures.stops in
+          elim known.if-len-len.branch [
+            | inl way ↦ absurd (differ (sym known.len.ensures.value ∙ way.if-len-len.is ∙ known.len-2.ensures.value))
+            | inr way ↦ so_gives_some way.value-is left-is
+          ]
     ]
 
-pub number-read_int-returns-else-from_utf8-clause-complete {𝓁} : needs.number-read_int-returns-else-from_utf8-clause-complete-goal {𝓁}
-number-read_int-returns-else-from_utf8-clause-complete known n rest low high is ends =
-    let (used, splits, are) = known.skip_digits-left.ensures.used in
-    let (m, used-is, left-is) = found n rest known.args.text.now known.skip_minus-digits.result.now
-        known.skip_digits-left.result.now used is ends known.skip_minus-digits.ensures.value splits are known.skip_digits-left.ensures.stops in
-    let count = ap length splits ∙ length-append used known.skip_digits-left.result.now in
-    let some = some_digits used m used-is in
-    let (_, part) = cut known.args.text.now known.skip_minus-digits.result.now known.skip_digits-left.result.now used
-        known.index.result.now known.skip_minus-digits.ensures.value splits grind in
-    refused known.in-Err.is known.from_utf8-used.ensures.value (part_utf8 known.index.result.now used are part)
+-- ---- Exponents
 
-pub number-read_int-returns-clause-sound {𝓁} : needs.number-read_int-returns-clause-sound-goal {𝓁}
-number-read_int-returns-clause-sound known =
-    let (used, splits, are) = known.skip_digits-left.ensures.used in
-    let (whole, part) = cut known.args.text.now known.skip_minus-digits.result.now known.skip_digits-left.result.now used
-        known.index.result.now known.skip_minus-digits.ensures.value splits grind in
-    let count = ap length splits ∙ length-append used known.skip_digits-left.result.now in
-    let no-zero : (rest : List ℕ) → used ≡ 48 ∷ rest → rest ≡ [] = λ rest used-is. elim known.not-then-c-eq48.branch [
+sign_of : (text : List ℕ) → (sign : List ℕ) × (text ≡ sign ++ without_sign text)
+    × ((sign ≡ []) ⊎ (sign ≡ [ 43 ]) ⊎ (sign ≡ [ 45 ]))
+sign_of [] = ([], refl, inl refl)
+sign_of (c ∷ rest) = elim cases [
+  | inl minus ↦ ([ 45 ], grind only minus, inr (inr refl))
+  | inr (inl plus) ↦ ([ 43 ], grind only plus, inr (inl refl))
+  | inr (inr neither) ↦ ([], grind only neither, inl refl)
+]
+  where
+    cases : (c ≡ 45) ⊎ (c ≡ 43) ⊎ ((c ≢ 45) × (c ≢ 43))
+    cases = omega
+
+sign_gone : (sign digits rest : List ℕ) → (sign ≡ []) ⊎ (sign ≡ [ 43 ]) ⊎ (sign ≡ [ 45 ]) → digits ≢ []
+    → AreDigits digits → without_sign (sign ++ (digits ++ rest)) ≡ digits ++ rest
+sign_gone sign digits rest (inl none) filled are = rw none (digit_first digits rest filled are).0
+sign_gone sign digits rest (inr (inl plus)) filled are = rw plus refl
+sign_gone sign digits rest (inr (inr minus)) filled are = rw minus refl
+
+pub number-skip_exponent-returns-clause-sound {𝓁} : needs.number-skip_exponent-returns-clause-sound-goal {𝓁}
+number-skip_exponent-returns-clause-sound known = elim known.if-len-len.branch [
+  | inl way ↦ unless_some way.value-is
+  | inr way ↦
+      let (digits, splits, are) = known.skip_digits-left.ensures.used in
+      let mark = known.element-text.value in
+      let text-is : known.args.text.now ≡ mark ∷ known.middle-signed.result.now =
+        grind only (known.element-text.starts, known.middle-signed.ensures.rest) in
+      let marks : (mark ≡ 101) ⊎ (mark ≡ 69) = elim known.after-if-text-eq101.branch [
+        | inl it ↦ inl it.if-text-eq101.is
+        | inr it ↦ inr it.if-text-eq69.is
+      ] in
+      let (sign, signed-is, signs) = sign_of known.middle-signed.result.now in
+      let left = known.skip_digits-left.result.now in
+      let filled = not_empty digits left known.skip_sign-digits.result.now splits
+          (λ same. way.if-len-len.is (known.len.ensures.value ∙ same ∙ sym known.len-2.ensures.value)) in
+      let whole : known.args.text.now ≡ (mark ∷ (sign ++ digits)) ++ left =
+        text-is ∙ ap (λ l. mark ∷ l)
+          (signed-is ∙ ap (λ l. sign ++ l) (sym known.skip_sign-digits.ensures.value ∙ splits) ∙ sym (append_assoc sign digits left)) in
+      so_some way.value-is (mark ∷ (sign ++ digits), whole, inr (mark, sign, digits, refl, marks, signs, filled, are))
+]
+
+pub number-skip_exponent-returns-clause-complete {𝓁} : needs.number-skip_exponent-returns-clause-complete-goal {𝓁}
+number-skip_exponent-returns-clause-complete known used rest which is ends =
+    let mark = known.element-text.value in
+    let text-is : known.args.text.now ≡ mark ∷ known.middle-signed.result.now =
+      grind only (known.element-text.starts, known.middle-signed.ensures.rest) in
+    elim which [
+      | inl none ↦
+          let bad : Ends (mark ∷ known.middle-signed.result.now) =
+            subst Ends (ap (λ u. u ++ rest) (sym none) ∙ sym is ∙ text-is) ends in
+          elim known.after-if-text-eq101.branch [
+            | inl it ↦ absurd (omega only (bad, it.if-text-eq101.is))
+            | inr it ↦ absurd (omega only (bad, it.if-text-eq69.is))
+          ]
+      | inr it ↦
+          let (letter, sign, digits, used-is, _, signs, filled, are) = it in
+          let (found, splits, found-are) = known.skip_digits-left.ensures.used in
+          let signed-is : known.middle-signed.result.now ≡ sign ++ (digits ++ rest) =
+            ap (drop 1) (sym text-is ∙ is ∙ ap (λ u. u ++ rest) used-is) ∙ append_assoc sign digits rest in
+          let all-is : known.skip_sign-digits.result.now ≡ digits ++ rest =
+            known.skip_sign-digits.ensures.value ∙ ap without_sign signed-is ∙ sign_gone sign digits rest signs filled are in
+          let (left-is, differ) = run_of_digits digits rest found known.skip_digits-left.result.now
+              known.skip_sign-digits.result.now all-is filled are (ends_no_digit rest ends) splits found-are known.skip_digits-left.ensures.stops in
+          elim known.if-len-len.branch [
+            | inl way ↦ absurd (differ (sym known.len.ensures.value ∙ way.if-len-len.is ∙ known.len-2.ensures.value))
+            | inr way ↦ so_gives_some way.value-is left-is
+          ]
+    ]
+
+-- ---- The whole number
+
+after_whole : (text digits d left used rest sign whole fraction exponent : List ℕ)
+    → text ≡ used ++ rest
+    → used ≡ sign ++ whole ++ fraction ++ exponent
+    → (sign ≡ []) ⊎ (sign ≡ [ 45 ])
+    → whole ≢ []
+    → AreDigits whole
+    → (fraction ≡ []) ⊎ Fraction fraction
+    → (exponent ≡ []) ⊎ Exponent exponent
+    → Ends rest
+    → Unsigned text digits
+    → digits ≡ d ++ left
+    → AreDigits d
+    → NoDigit left
+    → left ≡ fraction ++ (exponent ++ rest)
+after_whole text digits d left used rest sign whole fraction exponent is used-is signs filled are fractional powered ends minus splits d-are stops =
+    let all : text ≡ sign ++ (whole ++ (fraction ++ (exponent ++ rest))) =
+      grind only (is, used-is, append_assoc) in
+    (split_number text digits d left sign whole (fraction ++ (exponent ++ rest)) all signs filled are
+      (fraction_starts fraction (exponent ++ rest) fractional (exponent_starts exponent rest powered ends).0)
+      minus splits d-are stops).1
+
+pub number-skip_number-returns-else-skip_fraction-clause-complete {𝓁} : needs.number-skip_number-returns-else-skip_fraction-clause-complete-goal {𝓁}
+number-skip_number-returns-else-skip_fraction-clause-complete known used rest is_real number is ends =
+    let (sign, whole, fraction, exponent, used-is, signs, filled, are, _, fractional, powered, _) = number in
+    let (d, splits, d-are) = known.skip_digits-left.ensures.used in
+    let left-is = after_whole known.args.text.now known.skip_minus-digits.result.now d known.skip_digits-left.result.now
+        used rest sign whole fraction exponent is used-is signs filled are fractional powered ends
+        known.skip_minus-digits.ensures.value splits d-are known.skip_digits-left.ensures.stops in
+    let starts = exponent_starts exponent rest powered ends in
+    absurd (gives_none known.in-None.is
+      (known.skip_fraction-middle.ensures.complete fraction (exponent ++ rest) fractional left-is starts.0 starts.1))
+
+pub number-skip_number-returns-else-skip_exponent-clause-complete {𝓁} : needs.number-skip_number-returns-else-skip_exponent-clause-complete-goal {𝓁}
+number-skip_number-returns-else-skip_exponent-clause-complete known used rest is_real number is ends =
+    let (sign, whole, fraction, exponent, used-is, signs, filled, are, _, fractional, powered, _) = number in
+    let (d, splits, d-are) = known.skip_digits-left.ensures.used in
+    let left-is = after_whole known.args.text.now known.skip_minus-digits.result.now d known.skip_digits-left.result.now
+        used rest sign whole fraction exponent is used-is signs filled are fractional powered ends
+        known.skip_minus-digits.ensures.value splits d-are known.skip_digits-left.ensures.stops in
+    let starts = exponent_starts exponent rest powered ends in
+    let middle-is = gives_some known.in-Some.is
+        (known.skip_fraction-middle.ensures.complete fraction (exponent ++ rest) fractional left-is starts.0 starts.1) in
+    absurd (gives_none known.in-None-skip_exponent.is
+      (known.skip_exponent-end.ensures.complete exponent rest powered middle-is ends))
+
+-- Whether anything was read after the whole part is seen from the lengths.
+is_real_by_length : (left end fraction exponent : List ℕ) (is_real : Bool)
+    → left ≡ fraction ++ (exponent ++ end)
+    → ((is_real ≡ false) × (fraction ≡ []) × (exponent ≡ []))
+      ⊎ ((is_real ≡ true) × ((fraction ≢ []) ⊎ (exponent ≢ [])))
+    → ltb (length end) (length left) ≡ is_real
+is_real_by_length left end fraction exponent is_real is (inl (whole, no-fraction, no-exponent)) =
+    grind only (whole, is, no-fraction, no-exponent)
+is_real_by_length left end fraction exponent is_real is (inr (holds, inl filled)) =
+    let count = ap length is ∙ length-append fraction (exponent ++ end) in
+    let more = length-append exponent end in
+    let positive : 0 < length fraction = positive_length fraction filled in
+    grind only (holds, count, more, positive)
+  where
+    positive_length : (l : List ℕ) → l ≢ [] → 0 < length l
+    positive_length [] filled = absurd (filled refl)
+    positive_length (_ ∷ _) _ = omega
+is_real_by_length left end fraction exponent is_real is (inr (holds, inr filled)) =
+    let count = ap length is ∙ length-append fraction (exponent ++ end) in
+    let more = length-append exponent end in
+    let positive : 0 < length exponent = positive_length exponent filled in
+    grind only (holds, count, more, positive)
+  where
+    positive_length : (l : List ℕ) → l ≢ [] → 0 < length l
+    positive_length [] filled = absurd (filled refl)
+    positive_length (_ ∷ _) _ = omega
+
+pub number-skip_number-returns-clause-complete {𝓁} : needs.number-skip_number-returns-clause-complete-goal {𝓁}
+number-skip_number-returns-clause-complete known used rest is_real number is ends =
+    let (sign, whole, fraction, exponent, used-is, signs, filled, are, _, fractional, powered, kind) = number in
+    let (d, splits, d-are) = known.skip_digits-left.ensures.used in
+    let left = known.skip_digits-left.result.now in
+    let left-is = after_whole known.args.text.now known.skip_minus-digits.result.now d left
+        used rest sign whole fraction exponent is used-is signs filled are fractional powered ends
+        known.skip_minus-digits.ensures.value splits d-are known.skip_digits-left.ensures.stops in
+    let starts = exponent_starts exponent rest powered ends in
+    let middle-is = gives_some known.in-Some.is
+        (known.skip_fraction-middle.ensures.complete fraction (exponent ++ rest) fractional left-is starts.0 starts.1) in
+    let end-is = gives_some known.in-Some-skip_exponent.is
+        (known.skip_exponent-end.ensures.complete exponent rest powered middle-is ends) in
+    let by_length = is_real_by_length left rest fraction exponent is_real left-is kind in
+    (grind only (by_length, end-is, known.len-2.ensures.value, known.len-3.ensures.value), end-is)
+
+kind_of : (fraction exponent : List ℕ) → (is_real : Bool) ×
+    (((is_real ≡ false) × (fraction ≡ []) × (exponent ≡ []))
+      ⊎ ((is_real ≡ true) × ((fraction ≢ []) ⊎ (exponent ≢ []))))
+kind_of [] [] = (false, inl (refl, refl, refl))
+kind_of (_ ∷ _) _ = (true, inr (refl, inl (λ same. cc only same)))
+kind_of [] (_ ∷ _) = (true, inr (refl, inr (λ same. cc only same)))
+
+sign_before : (text digits : List ℕ) → Unsigned text digits
+    → (sign : List ℕ) × (text ≡ sign ++ digits) × ((sign ≡ []) ⊎ (sign ≡ [ 45 ]))
+sign_before text digits (inl minus) = ([ 45 ], minus, inr refl)
+sign_before text digits (inr (same, _)) = ([], same, inl refl)
+
+pub number-skip_number-returns-clause-sound {𝓁} : needs.number-skip_number-returns-clause-sound-goal {𝓁}
+number-skip_number-returns-clause-sound known =
+    let text = known.args.text.now in
+    let digits = known.skip_minus-digits.result.now in
+    let left = known.skip_digits-left.result.now in
+    let end = known.in-Some-skip_exponent.field-0.now in
+    let (sign, text-is, signs) = sign_before text digits known.skip_minus-digits.ensures.value in
+    let (whole, splits, are) = known.skip_digits-left.ensures.used in
+    let (fraction, left-is, fractional) = if_some known.in-Some.is known.skip_fraction-middle.ensures.sound in
+    let (exponent, middle-is, powered) = if_some known.in-Some-skip_exponent.is known.skip_exponent-end.ensures.sound in
+    let filled = not_empty whole left digits splits
+        (λ same. known.if-len-len.is (known.len.ensures.value ∙ sym same ∙ sym known.len-then-len-ge1.ensures.value)) in
+    let count = ap length splits ∙ length-append whole left in
+    let no-zero : (rest : List ℕ) → whole ≡ 48 ∷ rest → rest ≡ [] = λ rest whole-is. elim known.not-then-c-eq48.branch [
       | inl way ↦ absurd (way.if-c-eq48.is grind)
       | inr way ↦ short rest (omega only (way.if-len-gt1.is, way.len-then-c-eq48.ensures.value,
-            way.len-then-c-eq48-2.ensures.value, count, ap length used-is))
+            way.len-then-c-eq48-2.ensures.value, count, ap length whole-is))
     ] in
-    let (_, read-is) = accepted known.in-Ok.is known.from_utf8-used.ensures.value in
-    elim known.match-parse.branch [
-      | inl way ↦ so_ok way.value-is (known.index.result.now, whole,
-            as_grammar known.index.result.now used way.in-Ok-parse.field-0
-              (subst (λ t. ReadsAsInteger (2 ^ 63 - 1) t way.in-Ok-parse.field-0) read-is
-                ((known.parse.ensures.value way.in-Ok-parse.field-0).0 way.in-Ok-parse.is)) are part no-zero)
-      | inr way ↦ unless_ok way.value-is
+    let (is_real, kind) = kind_of fraction exponent in
+    let together : left ≡ fraction ++ (exponent ++ end) = left-is ∙ ap (λ l. fraction ++ l) middle-is in
+    let by_length = is_real_by_length left end fraction exponent is_real together kind in
+    let answer : ltb known.len-2.result known.len-3.result ≡ is_real =
+      grind only (by_length, known.len-2.ensures.value, known.len-3.ensures.value) in
+    (sign ++ whole ++ fraction ++ exponent, grind only (text-is, splits, together, append_assoc),
+      (sign, whole, fraction, exponent, refl, signs, filled, are, no-zero, fractional, powered,
+        subst (λ r. ((r ≡ false) × (fraction ≡ []) × (exponent ≡ [])) ⊎ ((r ≡ true) × ((fraction ≢ []) ⊎ (exponent ≢ []))))
+          (sym answer) kind))
+
+-- ---- Handing the number on
+
+low_sign : (sign : List ℕ) → (sign ≡ []) ⊎ (sign ≡ [ 43 ]) ⊎ (sign ≡ [ 45 ]) → Low sign
+unfolding Low
+low_sign sign (inl none) = rw none tt
+low_sign sign (inr (inl plus)) = rw plus (omega only, tt)
+low_sign sign (inr (inr minus)) = rw minus (omega only, tt)
+
+number_utf8 : (text : List ℕ) (is_real : Bool) → IsNumber text is_real → IsUtf8 text
+unfolding Low
+number_utf8 text is_real (sign, whole, fraction, exponent, is, signs, _, are, _, fractional, powered, _) =
+    let one : Low sign = low_sign sign (elim signs [ inl none ↦ inl none | inr minus ↦ inr (inr minus) ]) in
+    let three : Low fraction = elim fractional [
+      | inl none ↦ rw none tt
+      | inr (digits, fraction-is, _, digits-are) ↦ rw fraction-is (omega only, low_digits digits digits-are)
+    ] in
+    let four : Low exponent = elim powered [
+      | inl none ↦ rw none tt
+      | inr (mark, plus, digits, exponent-is, marks, pluses, _, digits-are) ↦
+          rw exponent-is (omega only marks, low_joined plus digits (low_sign plus pluses) (low_digits digits digits-are))
+    ] in
+    utf8_of_ascii text (ascii text (subst Low (sym is)
+      (low_joined (sign ++ whole ++ fraction) exponent
+        (low_joined (sign ++ whole) fraction (low_joined sign whole one (low_digits whole are)) three) four)))
+
+real_is : (text : List ℕ) → IsNumber text true → IsReal text
+real_is text (sign, whole, fraction, exponent, is, signs, filled, are, no-zero, fractional, powered, inl (never, _, _)) =
+    absurd (cc only never)
+real_is text (sign, whole, fraction, exponent, is, signs, filled, are, no-zero, fractional, powered, inr (_, either)) =
+    (sign, whole, fraction, exponent, is, signs, filled, are, no-zero, fractional, powered, either)
+
+real_number : (text : List ℕ) → IsReal text → IsNumber text true
+real_number text (sign, whole, fraction, exponent, is, signs, filled, are, no-zero, fractional, powered, either) =
+    (sign, whole, fraction, exponent, is, signs, filled, are, no-zero, fractional, powered, inr (refl, either))
+
+integer_is : (text : List ℕ) (n : ℤ) → IsNumber text false → ReadsAsInteger (2 ^ 63 - 1) text n → Integer text n
+integer_is text n (_, _, _, _, _, _, _, _, _, _, _, inr (never, _)) _ = absurd (cc only never)
+integer_is text n (sign, whole, fraction, exponent, is, signs, filled, are, no-zero, _, _, inl (_, none, none-2)) reads =
+    let bare : text ≡ sign ++ whole = grind only (is, none, none-2, append-nil) in
+    as_grammar text whole n reads are
+      (elim signs [ inl positive ↦ inl (bare ∙ ap (λ s. s ++ whole) positive) | inr negative ↦ inr (bare ∙ ap (λ s. s ++ whole) negative) ])
+      no-zero
+
+pub number_start : (text : List ℕ) → IsReal text → (c : ℕ) × (more : List ℕ) × (text ≡ c ∷ more) × ((c ≡ 45) ⊎ (48 ≤ c × c ≤ 57))
+number_start text (sign, [], fraction, exponent, is, signs, filled, _, _, _, _, _) = absurd (filled refl)
+number_start text (sign, c ∷ whole, fraction, exponent, is, inl positive, filled, (digit-is, _), _, _, _, _) =
+    (c, whole ++ fraction ++ exponent, is ∙ ap (λ s. s ++ (c ∷ whole) ++ fraction ++ exponent) positive, inr (omega only digit-is))
+number_start text (sign, c ∷ whole, fraction, exponent, is, inr negative, filled, _, _, _, _, _) =
+    (45, (c ∷ whole) ++ fraction ++ exponent, is ∙ ap (λ s. s ++ (c ∷ whole) ++ fraction ++ exponent) negative, inl refl)
+
+abbrev is_float : Value → Bool
+is_float (Floating _) = true
+is_float _ = false
+
+-- Every number that is written is a number of the grammar.
+written_number : (v : Value) → IsNumeric v → Valid v → IsNumber (render v) (is_float v)
+written_number (Int (pos n)) _ _ =
+    let numeral = is_numeral n in
+    ([], of_natural n, [], [], grind only append-nil, inl refl, numeral.0, numeral.1, only_zero n n omega,
+      inl refl, inl refl, inl (refl, refl, refl))
+written_number (Int (negsuc n)) _ _ =
+    let numeral = is_numeral (suc n) in
+    ([ 45 ], of_natural (suc n), [], [], grind only append-nil, inr refl, numeral.0, numeral.1, only_zero (suc n) (suc n) omega,
+      inl refl, inl refl, inl (refl, refl, refl))
+written_number (Floating x) _ (held, finite) = real_number (shown x) (shown_is x held finite)
+written_number Null never _ = absurd never
+written_number (Boolean _) never _ = absurd never
+written_number (Str _) never _ = absurd never
+written_number (Array _) never _ = absurd never
+written_number (Object _) never _ = absurd never
+
+pub number-read_number-returns-in-Err-clause-complete {𝓁} : needs.number-read_number-returns-in-Err-clause-complete-goal {𝓁}
+number-read_number-returns-in-Err-clause-complete known v rest numeric valid is ends =
+    impossible known.in-Err.is
+      (known.skip_number.ensures.complete (render v) rest (is_float v) (written_number v numeric valid) is ends)
+
+pub number-read_number-returns-else-from_utf8-clause-complete {𝓁} : needs.number-read_number-returns-else-from_utf8-clause-complete-goal {𝓁}
+number-read_number-returns-else-from_utf8-clause-complete known v rest numeric valid is ends =
+    let left = known.in-Ok.field-0.1.now in
+    let (used, splits, number) = if_ok known.in-Ok.is known.skip_number.ensures.sound in
+    let part-is : known.index.result.now ≡ used =
+      grind only (known.index.ensures, known.len-2.ensures.value, known.len-3.ensures.value)
+        ∙ ap (λ t. take (length t - length left) t) splits ∙ take_front used left in
+    absurd (refused known.in-Err-from_utf8.is known.from_utf8-used.ensures.value
+      (subst IsUtf8 (sym part-is) (number_utf8 used known.in-Ok.field-0.0 number)))
+
+pub number-read_number-returns-clause-sound {𝓁} : needs.number-read_number-returns-clause-sound-goal {𝓁}
+number-read_number-returns-clause-sound known =
+    let left = known.in-Ok.field-0.1.now in
+    let (used, splits, number) = if_ok known.in-Ok.is known.skip_number.ensures.sound in
+    let part-is : known.index.result.now ≡ used =
+      grind only (known.index.ensures, known.len-2.ensures.value, known.len-3.ensures.value)
+        ∙ ap (λ t. take (length t - length left) t) splits ∙ take_front used left in
+    let (_, read-is) = accepted known.in-Ok-from_utf8.is known.from_utf8-used.ensures.value in
+    let same : known.in-Ok-from_utf8.field-0.now ≡ used = read-is ∙ part-is in
+    elim known.if-is_real.branch [
+      | inl way ↦ elim way.match-parse.branch [
+          | inl read ↦ elim read.if-is_finite.branch [
+              | inl finite ↦
+                  let x = read.in-Ok-parse.field-0 in
+                  let nearest = (way.parse.ensures.value x).0 read.in-Ok-parse.is in
+                  so_ok (way.value-is ∙ read.value-is ∙ finite.value-is) (refl, (used, splits,
+                    real (real_is used (subst (IsNumber used) way.if-is_real.is number),
+                      subst (λ t. float_of binary64 t ≡ just x) same nearest,
+                      sym read.is_finite.ensures.value ∙ finite.if-is_finite.is)))
+              | inr infinite ↦ unless_ok (way.value-is ∙ read.value-is ∙ infinite.value-is)
+            ]
+          | inr failed ↦ unless_ok (way.value-is ∙ failed.value-is)
+        ]
+      | inr way ↦ elim way.match-parse-else-is_real.branch [
+          | inl read ↦
+              let n = read.in-Ok-parse-2.field-0 in
+              let reads = (way.parse-else-is_real.ensures.value n).0 read.in-Ok-parse-2.is in
+              so_ok (way.value-is ∙ read.value-is) (refl, (used, splits,
+                integer (integer_is used n (subst (IsNumber used) way.if-is_real.is number)
+                  (subst (λ t. ReadsAsInteger (2 ^ 63 - 1) t n) same reads))))
+          | inr failed ↦ unless_ok (way.value-is ∙ failed.value-is)
+        ]
     ]
 
-pub number-read_int-returns-clause-complete {𝓁} : needs.number-read_int-returns-clause-complete-goal {𝓁}
-number-read_int-returns-clause-complete known n rest low high is ends =
-    let (used, splits, are) = known.skip_digits-left.ensures.used in
-    let (m, used-is, left-is) = found n rest known.args.text.now known.skip_minus-digits.result.now
-        known.skip_digits-left.result.now used is ends known.skip_minus-digits.ensures.value splits are known.skip_digits-left.ensures.stops in
-    let (whole, _) = cut known.args.text.now known.skip_minus-digits.result.now known.skip_digits-left.result.now used
-        known.index.result.now known.skip_minus-digits.ensures.value splits grind in
-    let part-is : known.index.result.now ≡ of_integer n =
-        append_cancel_right _ _ rest (ap (λ l. known.index.result.now ++ l) (sym left-is) ∙ sym whole ∙ is) in
-    let (_, read-is) = accepted known.in-Ok.is known.from_utf8-used.ensures.value in
-    let gives = reads_integer known.parse.ensures.value n (read-is ∙ part-is) low high in
-    elim known.match-parse.branch [
-      | inl way ↦ so_gives way.value-is (grind only (way.in-Ok-parse.is, gives), left-is)
-      | inr way ↦ absurd (grind only (way.in-Err-parse.is, gives))
+which_number : (v : Value) → IsNumeric v → ((n : ℤ) × (v ≡ Int n)) ⊎ ((x : Float) × (v ≡ Floating x))
+which_number (Int n) _ = inl (n, refl)
+which_number (Floating x) _ = inr (x, refl)
+which_number Null never = absurd never
+which_number (Boolean _) never = absurd never
+which_number (Str _) never = absurd never
+which_number (Array _) never = absurd never
+which_number (Object _) never = absurd never
+
+pub number-read_number-returns-clause-complete {𝓁} : needs.number-read_number-returns-clause-complete-goal {𝓁}
+number-read_number-returns-clause-complete known v rest numeric valid is ends =
+    let left = known.in-Ok.field-0.1.now in
+    let (kind, left-is) = if_gives known.in-Ok.is
+        (known.skip_number.ensures.complete (render v) rest (is_float v) (written_number v numeric valid) is ends) in
+    let part-is : known.index.result.now ≡ render v =
+      grind only (known.index.ensures, known.len-2.ensures.value, known.len-3.ensures.value)
+        ∙ ap (λ t. take (length t - length left) t) (is ∙ ap (λ l. render v ++ l) (sym left-is)) ∙ take_front (render v) left in
+    let (_, read-is) = accepted known.in-Ok-from_utf8.is known.from_utf8-used.ensures.value in
+    let same : known.in-Ok-from_utf8.field-0.now ≡ render v = read-is ∙ part-is in
+    elim (which_number v numeric) [
+      | inl (n, v-is) ↦
+          let plain : known.in-Ok.field-0.0 ≡ false = kind ∙ ap is_float v-is in
+          let range = subst Valid v-is valid in
+          elim known.if-is_real.branch [
+            | inl way ↦ absurd (cc only (way.if-is_real.is, plain))
+            | inr way ↦
+                let gives = reads_integer way.parse-else-is_real.ensures.value n (same ∙ ap render v-is) range.0 range.1 in
+                elim way.match-parse-else-is_real.branch [
+                  | inl read ↦
+                      let n-is : read.in-Ok-parse-2.field-0 ≡ n = grind only (read.in-Ok-parse-2.is, gives) in
+                      so_gives (way.value-is ∙ read.value-is) (ap Int n-is ∙ sym v-is, left-is)
+                  | inr failed ↦ absurd (grind only (failed.in-Err-parse-2.is, gives))
+                ]
+          ]
+      | inr (x, v-is) ↦
+          let floating : known.in-Ok.field-0.0 ≡ true = kind ∙ ap is_float v-is in
+          let (held, finite) = subst Valid v-is valid in
+          elim known.if-is_real.branch [
+            | inr way ↦ absurd (cc only (way.if-is_real.is, floating))
+            | inl way ↦
+                let gives = (way.parse.ensures.value x).1
+                    (ap (float_of binary64) (same ∙ ap render v-is) ∙ shown_reads x held finite) in
+                elim way.match-parse.branch [
+                  | inl read ↦
+                      let x-is : read.in-Ok-parse.field-0 ≡ x = grind only (read.in-Ok-parse.is, gives) in
+                      elim read.if-is_finite.branch [
+                        | inl way-2 ↦ so_gives (way.value-is ∙ read.value-is ∙ way-2.value-is) (ap Floating x-is ∙ sym v-is, left-is)
+                        | inr infinite ↦
+                            absurd (cc only (infinite.if-is_finite.is, read.is_finite.ensures.value, ap is_finite x-is, finite))
+                      ]
+                  | inr failed ↦ absurd (grind only (failed.in-Err-parse.is, gives))
+                ]
+          ]
     ]

@@ -7,11 +7,10 @@
 -- A fraction that is worth the digits of a finite float is rounded to that float.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.floats.specs.Lemmas.Fewest use IsInside, rescaled, shortest_is_inside
+from Rattle.floats.specs.Lemmas.Fewest use IsInside, rescaled, shown_is_inside
 from Rattle.floats.specs.Lemmas.Patterns use shape, signed, unsigned
 from Rattle.floats.specs.Lemmas.Rounding use nearest_above, nearest_below, nearest_tie
 from Rattle.floats.specs.Lemmas.Tens use ten_to_pos, tens_eq
-from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral
 from Rattle.core.specs.Numbers.Decimal use AreDigits, digit, minus, of_natural, value_after
 from Rattle.core.specs.Numbers.FloatDigits use
     halfway_above, halfway_below, last_digits, scale, shortest, text, unit, without_exponent
@@ -20,6 +19,7 @@ from Rattle.core.specs.Numbers.FloatText use
     without_sign
 from Rattle.core.specs.Numbers.Rounding use
     IsJustAbove, IsNearest, IsSignificand, IsSize, scaled_bits
+from Rattle.floats.specs use to_even
 from RattleIeee.Bits use hid, of_bits, ones, top
 from RattleIeee.Float use Float, Format, low, with_sign
 from RattleIeee.Round use round
@@ -171,8 +171,10 @@ fields_add_up _ (suc k) _ =
 
 abbrev digits_of_fields : Format → (field fraction : ℕ) → ℕ × ℕ
 digits_of_fields f field fraction =
-    shortest (significand_of f field fraction) (eqb fraction 0 && ltb 1 field)
-      (field - 1 + (1074 - low f))
+    let m = significand_of f field fraction in
+    let is_narrow = eqb fraction 0 && ltb 1 field in
+    let twos = field - 1 + (1074 - low f) in
+    let it = shortest m is_narrow twos in (to_even m is_narrow twos it.0 it.1, it.1)
 
 digits_round_back : (f : Format) (field fraction a t : ℕ)
     → field < ones f
@@ -191,7 +193,7 @@ digits_round_back f field fraction a t finite short t_pos same =
       nearest_of_inside f a t t_pos _ m (field - 1) (grind_qf only) significand
         (omega only (finite, (shape f).field, (shape f).range))
         (as_fraction it.0 it.1 (field - 1) (low f) a t t_pos same (omega only) (shape f).least.1
-          (shortest_is_inside m _ _)))
+          (shown_is_inside m _ _)))
 
 abbrev pub digits_at : Format → (bits : ℕ) → ℕ × ℕ
 digits_at f bits = digits_of_fields f (bits % top f / hid f) (bits % hid f)

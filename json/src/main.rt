@@ -40,8 +40,8 @@ fn describe(problem: Problem) -> &'static str {
     match problem {
         Problem::End => "the text ends too early",
         Problem::Unexpected => "unexpected byte",
-        Problem::NotAnInteger => "numbers with a fraction or an exponent are not supported",
-        Problem::OutOfRange => "the integer doesn't fit 64 bits",
+        Problem::BadNumber => "a point or an exponent has no digits",
+        Problem::OutOfRange => "the number doesn't fit 64 bits",
         Problem::LeadingZero => "a number has a needless zero in front",
         Problem::TooDeep => "nested deeper than 254 levels",
         Problem::BadEscape => "bad escape in a string",

@@ -5,11 +5,12 @@ from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Numbers.Decimal use few_digits, last_digit
 from Rattle.core.specs.Numbers.Decimal use digit, digits_within, of_natural
-from Rattle.value.specs use Valid_items, depth_items
+from Rattle.value.specs use AllFinite_items, Valid_items, depth_items
 from Rattle.value.types use Value, Value-list-back
 use Rattle.writer.crate.needs as needs
 pub from Rattle.writer.crate.proofs.Floats use
-    float-count-returns, float-count-returns-clause-few,
+    float-count-returns, float-count-returns-clause-few, float-even_at_tie-halve-odd-requires,
+    float-even_at_tie-is_tie-requires, float-even_at_tie-returns, float-is_fives-returns,
     float-put_float-put_layout-requires-clause-unnamed-1, float-put_float-returns-clause-finite,
     float-put_float-returns-clause-room, float-put_float-returns-else-f64_digits-clause-finite,
     float-put_layout-put_plain-requires-clause-fits, float-put_plain-put_last-requires,
@@ -86,8 +87,8 @@ put_int-returns-clause-room known =
 -- ---- Items
 
 empty_is_valid : (items : List Value) → length items < 1
-    → (depth_items (Value-list-back items) ≡ 0) × Valid_items (Value-list-back items)
-empty_is_valid [] _ = (refl, tt)
+    → (depth_items (Value-list-back items) ≡ 0) × Valid_items (Value-list-back items) × AllFinite_items (Value-list-back items)
+empty_is_valid [] _ = (refl, tt, tt)
 empty_is_valid (_ ∷ _) few = absurd omega
 
 pub put_items-returns-clause-valid {𝓁} : needs.put_items-returns-clause-valid-goal {𝓁}
@@ -95,7 +96,7 @@ put_items-returns-clause-valid known _ =
     let few : known.args.around ≤ 254 = known.requires.few in
     let invariant = known.items.invariant in
     let empty = empty_is_valid known.items.left.now known.if-len-ge1.is in
-    (grind (empty.0, few), invariant.4.0 empty.1)
+    (grind (empty.0, few), invariant.4 empty.1, invariant.5.0 empty.2)
 
 pub put_value-returns-in-Float-clause-valid {𝓁} : needs.put_value-returns-in-Float-clause-valid-goal {𝓁}
 put_value-returns-in-Float-clause-valid known _ =

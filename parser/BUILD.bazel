@@ -5,6 +5,7 @@ rattle_library(
     visibility = ["//visibility:public"],
     deps = [
         "//cache",
+        "//floats",
         "//value",
         "@rattle//library/std",
     ],

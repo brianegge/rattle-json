@@ -1,0 +1,36 @@
+-- JSON has no text for a NaN or an infinity, so the writer refuses nothing that was read.
+from Prim.Native.Nat use ℕ
+from Rattle.value.specs use AllFinite, AllFinite_items, AllFinite_members
+from Rattle.value.specs.Grammar use
+    Items, Json, Member, Members, Spaced, array, empty_array, empty_object, integer, last_item,
+    last_member, member, more_items, more_members, no_false, null, object, real, spaced, string,
+    yes_true
+from Rattle.value.types use Value, Value-Object-pair-list, Value-list
+from std.List use List
+
+mutual
+  json_is_finite : {text : List ℕ} {v : Value} → Json text v → AllFinite v
+  json_is_finite null = tt
+  json_is_finite yes_true = tt
+  json_is_finite no_false = tt
+  json_is_finite (integer _) = tt
+  json_is_finite (real (_, _, finite)) = finite
+  json_is_finite (string _) = tt
+  json_is_finite (empty_array _) = tt
+  json_is_finite (array items) = items_are_finite items
+  json_is_finite (empty_object _) = tt
+  json_is_finite (object members) = members_are_finite members
+
+  pub is_finite_json : {text : List ℕ} {v : Value} → Spaced text v → AllFinite v
+  is_finite_json (spaced _ json _) = json_is_finite json
+
+  items_are_finite : {text : List ℕ} {items : Value-list} → Items text items → AllFinite_items items
+  items_are_finite (last_item one) = (is_finite_json one, tt)
+  items_are_finite (more_items one rest) = (is_finite_json one, items_are_finite rest)
+
+  member_is_finite : {text key : List ℕ} {v : Value} → Member text key v → AllFinite v
+  member_is_finite (member _ _ _ value) = is_finite_json value
+
+  members_are_finite : {text : List ℕ} {members : Value-Object-pair-list} → Members text members → AllFinite_members members
+  members_are_finite (last_member one) = (member_is_finite one, tt)
+  members_are_finite (more_members one rest) = (member_is_finite one, members_are_finite rest)

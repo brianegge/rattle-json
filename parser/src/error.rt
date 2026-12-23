@@ -6,11 +6,11 @@ pub enum Problem {
     End,
     /// This byte can't stand here.
     Unexpected,
-    /// The number has a fraction or an exponent.
-    NotAnInteger,
-    /// The integer doesn't fit an `i64`.
+    /// A point or an exponent has no digits.
+    BadNumber,
+    /// The integer doesn't fit an `i64`, or the number is too large for a float.
     OutOfRange,
-    /// The integer has a needless zero in front.
+    /// The number has a needless zero in front.
     LeadingZero,
     /// Arrays and objects nest deeper than `MAX_DEPTH`.
     TooDeep,
