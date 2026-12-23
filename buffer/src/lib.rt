@@ -1,0 +1,81 @@
+//! A growing buffer of bytes, whose writes don't check that there is room.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use std::alloc::out_of_memory;
+use std::marker::Model;
+use std::slot::Slots;
+
+#[derive(Drop)]
+pub struct Buffer {
+    slots: Slots<u8>,
+    len: usize,
+    ghost packed: { len ≤ length slots × specs.AreFullIn slots 0 len },
+    ghost small: { length slots < 2 ^ 64 },
+}
+
+impl Model for Buffer {
+    ghost Value = { specs.Buffer };
+    ghost Buffer = {
+        λ slots len. record {
+          written = specs.contents (specs.take len slots);
+          room = length slots - len;
+        }
+    };
+}
+
+impl Buffer {
+    pub fn with_capacity(capacity: usize) -> Buffer
+        ensures written { result.written ≡ [] }
+        ensures room { result.room ≡ capacity }
+    {
+        Buffer {
+            slots: Slots::with_capacity(capacity),
+            len: 0,
+        }
+    }
+
+    /// Writes a byte. Nothing checks at run time that it fits, so each caller proves it.
+    #[inline(always)]
+    pub fn push_unchecked(&mut self, byte: u8)
+        requires { 0 < self.old.room }
+        ensures written { self.new.written ≡ self.old.written ++ [ byte ] }
+        ensures room { self.new.room + 1 ≡ self.old.room }
+    {
+        self.slots.put(self.len, byte);
+        self.len += 1;
+    }
+
+    /// Makes room for this many more bytes. It aborts if there is no memory.
+    #[inline(always)]
+    pub fn reserve(&mut self, count: usize)
+        ensures written { self.new.written ≡ self.old.written }
+        ensures room { count ≤ self.new.room }
+    {
+        if self.slots.capacity() - self.len < count {
+            self.grow(count);
+        }
+    }
+
+    /// It at least doubles, so that the copies take linear time in all.
+    fn grow(&mut self, count: usize)
+        ensures written { self.new.written ≡ self.old.written }
+        ensures room { count ≤ self.new.room }
+    {
+        let Some(needed) = self.len.checked_add(count) else {
+            out_of_memory()
+        };
+        let capacity = needed.max(self.slots.capacity().saturating_mul(2));
+        if self.slots.try_grow(capacity).is_err() {
+            out_of_memory();
+        }
+    }
+
+    pub fn into_bytes(self) -> Vec<u8>
+        ensures { result ≡ self.written }
+    {
+        let Buffer { slots, len } = self;
+        slots.into_vec(len)
+    }
+}

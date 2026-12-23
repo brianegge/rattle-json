@@ -1,0 +1,105 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.buffer.crate.needs as needs
+from Rattle.core.specs.Lemmas.Auto use auto
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_front, at_set, at_take
+from Rattle.core.specs.Lemmas.Unsafe.Holes use contents_filled
+from Rattle.core.specs.Unsafe.Slot use contents
+from RattleGenerated.Prelude use Err, Ok, Result
+from std.Bool use false, false≢true, true
+from native.List use get_elem?, length, length-append, length-replicate, length-set, length-take, replicate, set, take, take-append_of_le
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- After `by_hand/slots` in Rattle's tests.
+pushed : {A : Type 0} (slots : List (Option A)) (i : ℕ) (x : A)
+    → i < length slots
+    → contents (take (suc i) (set slots i (some x))) ≡ contents (take i slots) ++ [ x ]
+pushed [] _ _ below = absurd omega
+pushed (_ ∷ _) zero _ _ = refl
+pushed (none ∷ rest) (suc i) x below = pushed rest i x omega
+pushed (some y ∷ rest) (suc i) x below = ap (λ l. y ∷ l) (pushed rest i x omega)
+
+pub impl-Buffer-push_unchecked-overflow_add-len {𝓁} : needs.impl-Buffer-push_unchecked-overflow_add-len-goal {𝓁}
+impl-Buffer-push_unchecked-overflow_add-len known =
+    let room = ap (λ b. b.room) known.fields_of-self.is in
+    omega only (room, known.requires, known.invariant_of-self.small, known.wide_words.address_space)
+
+pub impl-Buffer-push_unchecked-invariant_of-self {𝓁} : needs.impl-Buffer-push_unchecked-invariant_of-self-goal {𝓁}
+impl-Buffer-push_unchecked-invariant_of-self known =
+    let old = known.fields_of-self in
+    let room = ap (λ b. b.room) old.is in
+    let fits : old.len < length old.slots = omega only (room, known.requires) in
+    let same = known.put.ensures.value in
+    record {
+      packed = (omega only (ap length same, length-set old.slots old.len (some known.args.byte), fits),
+          λ i low high empty.
+            elim (at_set old.slots old.len i _ (ap (λ l. get_elem? l i) (sym same) ∙ empty)) [
+              | inl here ↦ grind
+              | inr other ↦ known.invariant_of-self.packed.1 i low (omega (other.0, high)) other.1
+            ]);
+      small = omega only (ap length same, length-set old.slots old.len (some known.args.byte),
+          known.invariant_of-self.small);
+    }
+
+pub impl-Buffer-push_unchecked-returns-clause-written {𝓁} : needs.impl-Buffer-push_unchecked-returns-clause-written-goal {𝓁}
+impl-Buffer-push_unchecked-returns-clause-written known =
+    let old = known.fields_of-self in
+    let room = ap (λ b. b.room) old.is in
+    let fits : old.len < length old.slots = omega only (room, known.requires) in
+    let next : old.len + 1 ≡ suc old.len = omega in
+    ap (λ b. b.written) known.end-self
+    ∙ (λ i. contents (take (next i) (known.put.ensures.value i)))
+    ∙ pushed old.slots old.len _ fits
+    ∙ ap (λ b. b.written ++ [ known.args.byte ]) (sym old.is)
+
+-- If `try_grow` didn't refuse, the slots are the old ones and then empty ones.
+grown : {T E : Type 0} (answer : Result T E) (old new more : List (Option ℕ))
+    → elim answer [ Ok _ ↦ new ≡ old ++ more | Err _ ↦ new ≡ old ]
+    → false ≡ elim answer [ Ok _ ↦ false | Err _ ↦ true ]
+    → new ≡ old ++ more
+grown (Ok _) _ _ _ is _ = is
+grown (Err _) _ _ _ _ refused = absurd (false≢true refused)
+
+pub impl-Buffer-grow-invariant_of-self {𝓁} : needs.impl-Buffer-grow-invariant_of-self-goal {𝓁}
+impl-Buffer-grow-invariant_of-self known =
+    let old = known.fields_of-self in
+    let more = replicate (known.max-capacity.result - length old.slots) none in
+    let new = grown _ old.slots known.borrow-try_grow.new more known.try_grow.ensures.value
+          (sym known.if-is_err.is ∙ known.is_err.ensures.value) in
+    let packed = known.invariant_of-self.packed in
+    let longer : length known.borrow-try_grow.new ≡ length old.slots + (known.max-capacity.result - length old.slots) =
+      ap length new ∙ length-append old.slots more
+      ∙ ap (λ n. length old.slots + n) (length-replicate _ none) in
+    record {
+      packed = (omega only (longer, packed.0),
+          λ i low high empty. packed.1 i low high
+              (sym (ap (λ l. get_elem? l i) new ∙ at_front old.slots more i (omega only (high, packed.0))) ∙ empty));
+      small = omega only (longer, known.invariant_of-self.small, known.max-capacity.range, known.wide_words.address_space);
+    }
+
+pub impl-Buffer-grow-returns-clause-written {𝓁} : needs.impl-Buffer-grow-returns-clause-written-goal {𝓁}
+impl-Buffer-grow-returns-clause-written known =
+    let old = known.fields_of-self in
+    let new = grown _ old.slots known.borrow-try_grow.new _ known.try_grow.ensures.value
+          (sym known.if-is_err.is ∙ known.is_err.ensures.value) in
+    ap (λ b. b.written) known.end-self
+    ∙ ap (λ l. contents (take old.len l)) new
+    ∙ ap contents (take-append_of_le old.len old.slots _ known.invariant_of-self.packed.0)
+    ∙ ap (λ b. b.written) (sym old.is)
+
+pub impl-Buffer-into_bytes-into_vec-requires-clause-full {𝓁} : needs.impl-Buffer-into_bytes-into_vec-requires-clause-full-goal {𝓁}
+impl-Buffer-into_bytes-into_vec-requires-clause-full known i empty =
+    let old = known.fields_of-self in
+    let inside : i < old.len = grind (at_bound (take old.len old.slots) i empty, length-take old.len old.slots) in
+    known.invariant_of-self.packed.1 i omega inside (sym (at_take old.slots old.len i inside) ∙ empty)
+
+pub impl-Buffer-into_bytes-returns {𝓁} : needs.impl-Buffer-into_bytes-returns-goal {𝓁}
+impl-Buffer-into_bytes-returns known =
+    sym (contents_filled known.into_vec.result)
+    ∙ ap contents (sym known.into_vec.ensures.value)
+    ∙ ap (λ b. b.written) (sym known.fields_of-self.is)

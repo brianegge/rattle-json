@@ -1,0 +1,9 @@
+from Prim.Native.Nat use ℕ
+pub from Rattle.core.specs.Unsafe.Slot use AreFullIn, contents
+pub from native.List use take
+from std.List use List
+
+-- What a clause sees of a buffer: the bytes so far, and how many more fit without growing.
+pub record Buffer : Type 0 where
+  pub written : List ℕ
+  pub room : ℕ
