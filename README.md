@@ -3,12 +3,12 @@
 A small verified JSON reader and writer in [Rattle](https://github.com/anthropics/rattle), inspired by
 the bugs that orjson had in December 2026: writes past a buffer whose room was miscounted, and a key
 cache that trusted a hash. It is a demo, not a replacement for orjson. It has no
-floats and no SIMD, and it shares no code with orjson. [`safety/`](safety/README.md) compares the two on
+SIMD, and it shares no code with orjson. [`safety/`](safety/README.md) compares the two on
 orjson's published advisories, through a Python extension whose outer layer is not proved.
 
 ```
-$ echo '{ "a": [1, -0, "\u00e9"] }' | bazel-bin/json/json
-{"a":[1,0,"é"]}
+$ echo '{ "a": [1, -0, "\u00e9", 1.50, 1E-7] }' | bazel-bin/json/json
+{"a":[1,0,"é",1.5,1e-7]}
 ```
 
 ## Limits: read this first
@@ -24,10 +24,15 @@ $ echo '{ "a": [1, -0, "\u00e9"] }' | bazel-bin/json/json
 
 ## What it does
 
-A value is `Null`, `Bool`, `Int` (`i64`), `Str` (UTF-8), `Array` or `Object`. An object is a list of
+A value is `Null`, `Bool`, `Int` (`i64`), `Float` (`f64`), `Str` (UTF-8), `Array` or `Object`. An object is a list of
 pairs, in order, with duplicates kept. Nesting stops at 254 levels in both directions.
 
-The parser refuses floats, exponents, integers outside `i64`, leading zeros, lone surrogates and trailing
+A number with a point or an exponent is a `Float`, and any other is an `Int`, so `1` and `1.0` differ. A
+float is written with the fewest digits that read back as the same float, and of those the nearest. It has a
+point up to 1e16 and from 0.00001, as in `120.0`, and else an exponent, as in `1e+16`. That matches orjson
+3.13.0 byte for byte in our tests. The writer refuses NaN and the infinities; the Python extension writes `null` for them.
+
+The parser refuses integers outside `i64`, numbers too large for a float (`1e400`), leading zeros, lone surrogates and trailing
 text. It accepts RFC 8259's whitespace and escapes, and reads `-0` as `0`.
 
 `json` reads standard input and writes standard output. It exits with:
@@ -43,10 +48,11 @@ text. It accepts RFC 8259's whitespace and escapes, and reads `-0` as `0`.
 | Claim | Contract |
 |---|---|
 | Each unchecked write has room, and room is always kept for every open bracket | `push_unchecked` in `buffer/src/lib.rt`, and the `room` clauses in `writer/src/lib.rt` |
-| `write` gives exactly `render value`, or `TooDeep` if the depth is over 254 | `write` in `writer/src/lib.rt` |
-| Writing and then parsing gives back the same value, up to depth 254 | `round_trip` in `roundtrip/src/lib.rt` |
+| `write` gives exactly `render value`, or `TooDeep` only if the depth is over 254, or `NotFinite` only if it holds a NaN or an infinity | `write` in `writer/src/lib.rt` |
+| Writing and then parsing gives back the same value, up to depth 254. Every finite float comes back bit for bit, `-0.0` too | `round_trip` in `roundtrip/src/lib.rt` |
 | Parsing `render v` gives exactly `v` | `complete` in `parser/src/lib.rt` |
 | If parsing any bytes gives `v`, those bytes are JSON for `v` | `sound` in `parser/src/lib.rt` |
+| A number that is accepted as a float gives the float nearest to it, and at a tie the even one | `Real` in `floats/specs/Lib.antt`, through `sound` |
 | Writing and parsing terminate and never panic, on any input | `#![total]` in both |
 | The program never panics. If it exits with 0, the input was JSON for some value and the output is its compact text. It never refuses the compact text of a value within the limit | `main` in `json/src/main.rt` |
 | Building a value piece by piece, or taking one apart, gives exactly the pieces asked for | `bridge/src/lib.rt` |
@@ -60,15 +66,22 @@ The specs are what you trust. The files in `proofs/` need no review.
 
 | File | Lines | Says |
 |---|---|---|
-| `value/specs/Lib.antt` | 105 | `render`, `depth`, and which values a program can hold |
-| `value/specs/Grammar.antt` | 104 | Which bytes are JSON for a value |
+| `floats/specs/Lib.antt` | 93 | How a float is written, and which numbers are floats |
+| `value/specs/Lib.antt` | 128 | `render`, `depth`, and which values a program can hold |
+| `value/specs/Grammar.antt` | 107 | Which bytes are JSON for a value |
 | `json/specs/Lib.antt` | 21 | What the program may answer |
 | `cli/specs/` | 69 | Which system calls it may make |
 | `buffer/specs/Lib.antt` | 9 | A buffer's bytes and room |
-| `bridge/specs/Lib.antt` | 55 | What is directly inside a value |
+| `bridge/specs/Lib.antt` | 67 | What is directly inside a value |
 
-Also read the `requires` and `ensures` in the table above. `parser/specs/Lib.antt` (52 lines) only serves
+Also read the `requires` and `ensures` in the table above. `parser/specs/Lib.antt` (85 lines) only serves
 the parser's inner functions.
+
+The float specs rest on definitions in Rattle's library, which you trust too: `digits_of` (the fewest digits)
+in `FloatDigits.antt`, and `float_of` (the nearest float) in `FloatText.antt`, about 190 lines in
+`rattle/library/core/specs/Numbers`, and what those import. `digits_of` takes the upper of two equally near
+candidates. Python and orjson take the even one, so `to_even` in our spec corrects that. We found this only
+by testing: about 1 random float in 5,000 differed.
 
 ## What is only tested
 
@@ -78,9 +91,11 @@ the parser's inner functions.
 - That nothing runs out of stack at 254 levels.
 - Speed: see `safety/README.md`. The cache clones its keys, so it shows the proof, not a gain.
 
-`tests/compare.py` compares the program with Python's `json` module on random integer-only documents,
+`tests/compare.py` compares the program with Python's `json` module on random documents, random
+bit patterns, points halfway between two floats,
 spoiled ones, nesting from 0 to 260, and outputs just below, at and above powers of two up to 2^20.
-Python accepts lone surrogates, floats and deeper nesting, so the script expects those to differ.
+Python accepts lone surrogates, larger integers and deeper nesting, so the script expects those to differ.
+`safety/floats.py` compares the extension with orjson on millions of floats.
 
 ## The proofs matter
 
@@ -93,6 +108,10 @@ Each branch puts one bug back, and then `bazel build` fails. `demos/` has the ch
 | `demo/hash-only` | A cache hit is decided by the hash alone | The key returned equals the key requested |
 
 They follow the published descriptions of orjson's bugs, not its code.
+
+`demos/planted.py` does the same for floats: it plants nine bugs in turn, such as a digit left out, a tie
+rounded the wrong way, `-0.0` without its sign and `1e400` read as infinity, and the build refuses each. A refusal alone
+is weak evidence, since a harmless change to code with a hand-written proof is refused too until the proof is adapted.
 
 ## Build and test
 
@@ -110,6 +129,7 @@ python3 tests/compare.py   # needs the build; takes an optional seed
 | Crate | Holds |
 |---|---|
 | `value` | The data model and its specs |
+| `floats` | How floats are written and read, and the proof that they come back |
 | `buffer`, `writer` | The unchecked buffer and the writer |
 | `cache`, `parser` | The key cache and the parser that uses it |
 | `roundtrip` | The round trip, as a function whose contract is the theorem |
@@ -119,3 +139,6 @@ python3 tests/compare.py   # needs the build; takes an optional seed
 
 `cli/` is adapted from Rattle's `examples/zlib/cli`, under the Apache License 2.0. See `cli/LICENSE` and
 `cli/NOTICE`.
+
+`floats/lemmas/` holds about 950 lines adapted from Rattle's own proof that its floats read back, which other crates
+can't import, and about 730 new ones. Each file says which it is. See `floats/LICENSE` and `floats/NOTICE`.

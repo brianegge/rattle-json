@@ -1,26 +1,26 @@
 diff --git a/writer/src/lib.rt b/writer/src/lib.rt
-index 2569238..36d99c6 100644
+index ae279fd..790eb0b 100644
 --- a/writer/src/lib.rt
 +++ b/writer/src/lib.rt
-@@ -83,7 +83,7 @@ fn put_value(out: &mut Buffer, value: &Value, around: usize) -> bool
+@@ -95,7 +95,7 @@ fn put_value(out: &mut Buffer, value: &Value, around: usize) -> Result<(), Error
              if around == MAX_DEPTH {
-                 return false;
+                 return Err(Error::TooDeep);
              }
 -            out.reserve(2 + around);
 +            out.reserve(1 + around);
              out.push_unchecked(b'[');
              let fits = put_items(out, items.as_slice(), around + 1);
              out.push_unchecked(b']');
-@@ -93,7 +93,7 @@ fn put_value(out: &mut Buffer, value: &Value, around: usize) -> bool
+@@ -105,7 +105,7 @@ fn put_value(out: &mut Buffer, value: &Value, around: usize) -> Result<(), Error
              if around == MAX_DEPTH {
-                 return false;
+                 return Err(Error::TooDeep);
              }
 -            out.reserve(2 + around);
 +            out.reserve(1 + around);
              out.push_unchecked(b'{');
              let fits = put_members(out, members.as_slice(), around + 1);
              out.push_unchecked(b'}');
-@@ -153,7 +153,6 @@ fn put_int(out: &mut Buffer, n: i64, around: usize)
+@@ -163,7 +163,6 @@ fn put_int(out: &mut Buffer, n: i64, around: usize)
      ensures room { around ≤ out.new.room }
      ensures written { out.new.written ≡ out.old.written ++ of_integer n }
  {
