@@ -7,3 +7,13 @@ local_path_override(
     module_name = "rattle",
     path = "../rattle/rattle",  # .bazelrc has this path too.
 )
+
+# Only for `python/`: C rules, and a Python with its headers.
+bazel_dep(name = "rules_cc", version = "0.2.18")
+bazel_dep(name = "rules_python", version = "1.7.0")
+
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(
+    is_default = True,
+    python_version = "3.12",
+)

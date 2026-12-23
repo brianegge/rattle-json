@@ -1,0 +1,46 @@
+load("@rattle//bazel:rules.bzl", "rattle_exports", "rattle_join", "rattle_library")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+# Rattle can't prove what foreign code calls into. The crates that this one calls are proved.
+rattle_library(
+    name = "python",
+    cc_deps = [],
+    proved = False,
+    deps = [
+        "//parser",
+        "//value",
+        "//writer",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_exports(
+    name = "exports",
+    crate = ":python",
+)
+
+cc_binary(
+    name = "image",
+    srcs = ["shim.c"],
+    copts = [
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    linkopts = ["-Wl,-z,nodelete"],
+    linkshared = True,
+    tags = ["manual"],
+    deps = [
+        ":exports",
+        "@rules_python//python/cc:current_py_cc_headers",
+    ],
+)
+
+# Python imports it by the name `rattle_json.abi3.so`.
+rattle_join(
+    name = "extension",
+    crate = ":python",
+    image = ":image",
+    o3 = True,
+)
