@@ -1,0 +1,77 @@
+//! A small cache in front of the creation of an object's keys.
+//!
+//! A key's hash picks its slot. A slot holds the last key that went there, with its whole hash.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from Rattle.core.specs.Text.Utf8 use IsUtf8 };
+
+/// Its result is any number: there is no contract, so nothing here can rely on one.
+pub trait KeyHash {
+    fn hash(&self, key: &[u8]) -> u64;
+}
+
+/// Longer keys are not kept.
+const LONGEST: usize = 64;
+
+#[derive(Drop)]
+struct Entry {
+    hash: u64,
+    key: String,
+}
+
+#[derive(Drop)]
+pub struct Cache<H> {
+    hasher: H,
+    slots: Vec<Option<Entry>>,
+}
+
+impl<H: KeyHash> Cache<H> {
+    pub fn new(hasher: H, size: usize) -> Cache<H> {
+        let mut slots = Vec::new();
+        for _ in 0..size {
+            slots.push(None);
+        }
+        Cache { hasher, slots }
+    }
+
+    /// Gives the key with these bytes, or nothing if they aren't UTF-8.
+    /// This holds for every hash function and whatever the cache holds.
+    pub fn key(&mut self, bytes: &[u8]) -> Option<String>
+        ensures {
+            elim result [
+              | Some key ↦ (key ≡ bytes.now) × IsUtf8 bytes.now
+              | None ↦ ¬ IsUtf8 bytes.now
+            ]
+        }
+    {
+        if self.slots.len() == 0 || bytes.len() > LONGEST {
+            return create(bytes);
+        }
+        let hash = self.hasher.hash(bytes);
+        let at = (hash % self.slots.len() as u64) as usize;
+        if let Some(entry) = &self.slots[at] {
+            if entry.hash == hash && entry.key.as_bytes() == bytes {
+                return Some(entry.key.clone());
+            }
+        }
+        let key = create(bytes)?;
+        self.slots[at] = Some(Entry { hash, key: key.clone() });
+        Some(key)
+    }
+}
+
+fn create(bytes: &[u8]) -> Option<String>
+    ensures {
+        elim result [
+          | Some key ↦ (key ≡ bytes.now) × IsUtf8 bytes.now
+          | None ↦ ¬ IsUtf8 bytes.now
+        ]
+    }
+{
+    match core::str::from_utf8(bytes) {
+        Ok(text) => Some(text.to_owned()),
+        Err(_) => None,
+    }
+}

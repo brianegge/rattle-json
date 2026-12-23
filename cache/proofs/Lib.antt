@@ -1,0 +1,30 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Text.Utf8 use IsUtf8
+from Rattle.core.specs.Traits.Cmp use list_eq
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.cache.crate.needs {𝓁} as needs
+from Rattle.std.contracts {𝓁} use string-String-read-Hidden
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+same_bytes : (test : ℕ → ℕ → Bool) → ((x y : ℕ) → test x y ≡ true → x ≡ y)
+    → (xs ys : List ℕ) → list_eq test xs ys ≡ true → xs ≡ ys
+same_bytes _ _ [] [] _ = refl
+same_bytes _ _ [] (_ ∷ _) is = absurd grind
+same_bytes _ _ (_ ∷ _) [] is = absurd grind
+same_bytes test sound (x ∷ xs) (y ∷ ys) is =
+    let first = sound x y grind in
+    let later = same_bytes test sound xs ys grind in
+    grind only (first, later)
+
+pub impl-Cache-H-key-returns-then-eq : ⦃the-string-String-read : string-String-read-Hidden⦄
+    → needs.impl-Cache-H-key-returns-then-eq-goal
+impl-Cache-H-key-returns-then-eq generics known =
+    let same : known.in-Some.field-0.key ≡ known.args.bytes.now =
+        sym known.as_bytes.ensures.same ∙ same_bytes _ (λ x y is. grind) _ _ (sym known.eq.ensures.value ∙ known.if-eq.is) in
+    (grind only (known.clone.ensures.value, same), subst (λ l. IsUtf8 l) same known.as_bytes.ensures.is_utf8)
