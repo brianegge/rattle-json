@@ -1,0 +1,23 @@
+from Prim.Native.Nat use suc, ℕ, ◌+◌
+from Rattle.value.types use
+    Array, Bool as Boolean, Int, Null, Object, Str, Value, Value-Object-pair-list,
+    Value-Object-pair-list-cons, Value-Object-pair-list-nil, Value-Object-pair-make, Value-list,
+    Value-list-cons, Value-list-nil
+
+abbrev mutual
+  pub Value-impl-Drop-drop-size : Value → ℕ
+  Value-impl-Drop-drop-size Null = 0
+  Value-impl-Drop-drop-size (Boolean _) = 0
+  Value-impl-Drop-drop-size (Int _) = 0
+  Value-impl-Drop-drop-size (Str _) = 0
+  Value-impl-Drop-drop-size (Array items) = suc (size_items items)
+  Value-impl-Drop-drop-size (Object members) = suc (size_members members)
+
+  pub size_items : Value-list → ℕ
+  size_items Value-list-nil = 0
+  size_items (Value-list-cons first rest) = Value-impl-Drop-drop-size first + size_items rest
+
+  pub size_members : Value-Object-pair-list → ℕ
+  size_members Value-Object-pair-list-nil = 0
+  size_members (Value-Object-pair-list-cons (Value-Object-pair-make _ value) rest) =
+      Value-impl-Drop-drop-size value + size_members rest

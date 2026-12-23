@@ -1,13 +1,16 @@
 -- What it means to write a value as compact JSON (RFC 8259), and how deep a value nests.
 -- A text is the list of its bytes. The numbers below are ASCII codes.
 
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌/◌
+pub mod Grammar
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
 from Rattle.core.specs.Numbers.Decimal use of_integer
 from Rattle.value.types use
     Array, Bool as Boolean, Int, Null, Object, Str, Value, Value-Object-pair-list,
     Value-Object-pair-list-cons, Value-Object-pair-list-nil, Value-Object-pair-make, Value-list,
     Value-list-cons, Value-list-nil
+from Rattle.core.specs.Text.Utf8 use IsUtf8
 from RattleGenerated.Prelude use max
+from RattleIntegers.Integer use negsuc, pos, ◌≤ℤ◌
 from native.Bool use eqb, ltb
 from std.Bool use cond, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
@@ -80,3 +83,23 @@ abbrev mutual
   depth_members Value-Object-pair-list-nil = 0
   depth_members (Value-Object-pair-list-cons (Value-Object-pair-make _ value) rest) =
       max (depth value) (depth_members rest)
+
+-- ---- Which of the values above a program can hold: integers of 64 bits, and strings in UTF-8.
+
+abbrev mutual
+  pub Valid : Value → Type 0
+  Valid Null = Unit {0}
+  Valid (Boolean _) = Unit {0}
+  Valid (Int n) = negsuc (2 ^ 63 - 1) ≤ℤ n × n ≤ℤ pos (2 ^ 63 - 1)
+  Valid (Str text) = IsUtf8 text
+  Valid (Array items) = Valid_items items
+  Valid (Object members) = Valid_members members
+
+  pub Valid_items : Value-list → Type 0
+  Valid_items Value-list-nil = Unit {0}
+  Valid_items (Value-list-cons first rest) = Valid first × Valid_items rest
+
+  pub Valid_members : Value-Object-pair-list → Type 0
+  Valid_members Value-Object-pair-list-nil = Unit {0}
+  Valid_members (Value-Object-pair-list-cons (Value-Object-pair-make key value) rest) =
+      IsUtf8 key × Valid value × Valid_members rest

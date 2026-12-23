@@ -1,0 +1,104 @@
+-- The grammar of JSON (RFC 8259), without fractions and exponents, and what each text means.
+-- `Json text value` holds if `text` is JSON for `value`. Its rules are the only ways to show that.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.Decimal use IsNumeral
+from Rattle.core.specs.Text.Utf8 use IsScalar, encode
+from Rattle.value.types use
+    Array, Bool as Boolean, Int, Null, Object, Str, Value, Value-Object-pair-list,
+    Value-Object-pair-list-cons, Value-Object-pair-list-nil, Value-Object-pair-make, Value-list,
+    Value-list-cons, Value-list-nil
+from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌
+from std.Bool use false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌
+
+-- Section 2: spaces, tabs, line feeds and carriage returns
+abbrev pub Space : List ℕ → Type 0
+Space [] = Unit {0}
+Space (c ∷ rest) = ((c ≡ 32) ⊎ (c ≡ 9) ⊎ (c ≡ 10) ⊎ (c ≡ 13)) × Space rest
+
+-- Section 6: an optional minus, and digits with no needless zero in front
+abbrev pub Integer : List ℕ → ℤ → Type 0
+Integer text n =
+    (digits : List ℕ) × (size : ℕ) × IsNumeral digits size
+    × ((rest : List ℕ) → digits ≡ 48 ∷ rest → rest ≡ [])
+    × (((text ≡ digits) × (n ≡ pos size)) ⊎ ((text ≡ 45 ∷ digits) × (n +ℤ pos size ≡ pos 0)))
+
+-- Section 7: strings
+abbrev pub HexDigit : (c n : ℕ) → Type 0
+HexDigit c n =
+    (n < 10 × (c ≡ 48 + n)) ⊎ (10 ≤ n × n < 16 × ((c ≡ 55 + n) ⊎ (c ≡ 87 + n)))  -- 0-9, A-F, a-f
+
+-- The text \uXXXX
+abbrev pub Unit16 : List ℕ → ℕ → Type 0
+Unit16 text n =
+    (a b c d i j k l : ℕ) × (text ≡ [ 92, 117, a, b, c, d ])
+    × HexDigit a i × HexDigit b j × HexDigit c k × HexDigit d l
+    × (n ≡ ((i * 16 + j) * 16 + k) * 16 + l)
+
+pub data Short : (letter meaning : ℕ) → Type 0 where
+  quote : Short 34 34
+  backslash : Short 92 92
+  slash : Short 47 47
+  backspace : Short 98 8
+  form_feed : Short 102 12
+  line_feed : Short 110 10
+  carriage_return : Short 114 13
+  tab : Short 116 9
+
+-- One character of a string, and the bytes that it stands for
+pub data Char : (text meaning : List ℕ) → Type 0 where
+  plain : {c : ℕ} → 32 ≤ c → c ≢ 34 → c ≢ 92 → Char [ c ] [ c ]
+  short : {letter c : ℕ} → Short letter c → Char [ 92, letter ] [ c ]
+  unicode : {text : List ℕ} {c : ℕ} → Unit16 text c → IsScalar c → Char text (encode c)
+  surrogates : {one two : List ℕ} {high low : ℕ} → Unit16 one (0xd800 + high) → Unit16 two (0xdc00 + low)
+      → high < 0x400 → low < 0x400
+      → Char (one ++ two) (encode (0x1_0000 + high * 0x400 + low))
+
+pub data Chars : (text meaning : List ℕ) → Type 0 where
+  none : Chars [] []
+  more : {one ones two twos : List ℕ} → Char one ones → Chars two twos → Chars (one ++ two) (ones ++ twos)
+
+abbrev pub Quoted : (text meaning : List ℕ) → Type 0
+Quoted text meaning = (inner : List ℕ) × (text ≡ [ 34 ] ++ inner ++ [ 34 ]) × Chars inner meaning
+
+-- Sections 3 to 5
+mutual
+  pub data Json : List ℕ → Value → Type 0 where
+    null : Json [ 110, 117, 108, 108 ] Null
+    yes_true : Json [ 116, 114, 117, 101 ] (Boolean true)
+    no_false : Json [ 102, 97, 108, 115, 101 ] (Boolean false)
+    integer : {text : List ℕ} {n : ℤ} → Integer text n → Json text (Int n)
+    string : {text meaning : List ℕ} → Quoted text meaning → Json text (Str meaning)
+    empty_array : {s : List ℕ} → Space s → Json ([ 91 ] ++ s ++ [ 93 ]) (Array Value-list-nil)
+    array : {text : List ℕ} {items : Value-list} → Items text items → Json ([ 91 ] ++ text ++ [ 93 ]) (Array items)
+    empty_object : {s : List ℕ} → Space s → Json ([ 123 ] ++ s ++ [ 125 ]) (Object Value-Object-pair-list-nil)
+    object : {text : List ℕ} {members : Value-Object-pair-list} → Members text members
+        → Json ([ 123 ] ++ text ++ [ 125 ]) (Object members)
+
+  -- A value with space around it
+  pub data Spaced : List ℕ → Value → Type 0 where
+    spaced : {before text after : List ℕ} {v : Value} → Space before → Json text v → Space after
+        → Spaced (before ++ text ++ after) v
+
+  -- One or more values, with commas between
+  pub data Items : List ℕ → Value-list → Type 0 where
+    last_item : {text : List ℕ} {v : Value} → Spaced text v → Items text (Value-list-cons v Value-list-nil)
+    more_items : {one two : List ℕ} {v : Value} {rest : Value-list} → Spaced one v → Items two rest
+        → Items (one ++ [ 44 ] ++ two) (Value-list-cons v rest)
+
+  -- "key" : value, with space around the key
+  pub data Member : (text key : List ℕ) → Value → Type 0 where
+    member : {before name after text key : List ℕ} {v : Value}
+        → Space before → Quoted name key → Space after → Spaced text v
+        → Member (before ++ name ++ after ++ [ 58 ] ++ text) key v
+
+  -- One or more members, with commas between
+  pub data Members : List ℕ → Value-Object-pair-list → Type 0 where
+    last_member : {text key : List ℕ} {v : Value} → Member text key v
+        → Members text (Value-Object-pair-list-cons (Value-Object-pair-make key v) Value-Object-pair-list-nil)
+    more_members : {one two key : List ℕ} {v : Value} {rest : Value-Object-pair-list}
+        → Member one key v → Members two rest
+        → Members (one ++ [ 44 ] ++ two) (Value-Object-pair-list-cons (Value-Object-pair-make key v) rest)

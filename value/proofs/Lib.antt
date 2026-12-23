@@ -1,4 +1,44 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 mod Examples
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.value.crate.invariants use Value-impl-Drop-drop-size, size_items, size_members
+use Rattle.value.crate.needs as needs
+from Rattle.value.types use
+    Value, Value-Object-pair-list-back, Value-list-back
+from RattleGenerated.Prelude use None, Option, Some
+from native.List use get_elem?
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- Dropping a value ends, since its parts are smaller.
+
+item_is_smaller : (items : List Value) (i : ℕ) (item : Value) → get_elem? items i ≡ Some item
+    → Value-impl-Drop-drop-size item ≤ size_items (Value-list-back items)
+item_is_smaller [] _ _ found = absurd grind
+item_is_smaller (first ∷ rest) zero item found = grind
+item_is_smaller (first ∷ rest) (suc i) item found = omega (item_is_smaller rest i item found)
+
+member_is_smaller : (members : List (List ℕ × Value)) (i : ℕ) (member : List ℕ × Value)
+    → get_elem? members i ≡ Some member
+    → Value-impl-Drop-drop-size member.1 ≤ size_members (Value-Object-pair-list-back members)
+member_is_smaller [] _ _ found = absurd grind
+member_is_smaller (first ∷ rest) zero member found = grind
+member_is_smaller (first ∷ rest) (suc i) member found = omega (member_is_smaller rest i member found)
+
+pub Value-impl-Drop-drop-drop-value-field-0-ends {𝓁} : needs.Value-impl-Drop-drop-drop-value-field-0-ends-goal {𝓁}
+Value-impl-Drop-drop-drop-value-field-0-ends known _ limit within =
+    ((λ i item found.
+          let is = ap Value-impl-Drop-drop-size known.in-Array.is in
+          (record {}, omega (item_is_smaller known.in-Array.field-0 i item found, is, within))),
+      ((λ _ _ _. tt), ((λ _ _ _ _. tt), ((λ _ _ _. tt), ((λ _ _ _ _ _. tt), tt)))), λ _. tt)
+
+pub Value-impl-Drop-drop-drop-value-field-0-ends-2 {𝓁} : needs.Value-impl-Drop-drop-drop-value-field-0-ends-2-goal {𝓁}
+Value-impl-Drop-drop-drop-value-field-0-ends-2 known _ limit within =
+    ((λ i member found.
+          let is = ap Value-impl-Drop-drop-size known.in-Object.is in
+          let smaller : Value-impl-Drop-drop-size member.1 < limit =
+            omega (member_is_smaller known.in-Object.field-0 i member found, is, within) in
+          record { lower = (record {}, (record {}, smaller)) }),
+      ((λ _ _ _. tt), ((λ _ _ _ _. tt), ((λ _ _ _. tt), ((λ _ _ _ _ _. tt), tt)))), λ _. tt)
