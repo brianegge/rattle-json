@@ -78,7 +78,8 @@ empty_is_flat : (items : List Value) → length items < 1 → depth_items (Value
 empty_is_flat [] _ = refl
 empty_is_flat (_ ∷ _) few = absurd omega
 
-pub put_items-returns-else-len-ge1-clause-fits {𝓁} : needs.put_items-returns-else-len-ge1-clause-fits-goal {𝓁}
-put_items-returns-else-len-ge1-clause-fits known =
+pub put_items-returns-clause-fits {𝓁} : needs.put_items-returns-clause-fits-goal {𝓁}
+put_items-returns-clause-fits known =
     let few : known.args.around ≤ 254 = known.requires.few in
-    grind (empty_is_flat known.args.items.now known.if-len-ge1.is, few)
+    let invariant = known.items.invariant in
+    grind (empty_is_flat known.items.left.now known.if-len-ge1.is, few)

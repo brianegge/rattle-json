@@ -107,16 +107,18 @@ fn put_items(out: &mut Buffer, items: &[Value], around: usize) -> bool
     ensures fits { result ≡ leb (around + depth_items (items_of items.now)) 254 }
     ensures written { result ≡ true → out.new.written ≡ out.old.written ++ render_items (items_of items.now) }
 {
-    let [first, rest @ ..] = items else { return true };
-    if !put_value(out, first, around) {
-        return false;
+    let mut left = items;
+    'items: while let [first, rest @ ..] = left {
+        if !put_value(out, first, around) {
+            return false;
+        }
+        if rest.len() > 0 {
+            out.reserve(1 + around);
+            out.push_unchecked(b',');
+        }
+        left = rest;
     }
-    if rest.len() == 0 {
-        return true;
-    }
-    out.reserve(1 + around);
-    out.push_unchecked(b',');
-    put_items(out, rest, around)
+    true
 }
 
 fn put_members(out: &mut Buffer, members: &[(String, Value)], around: usize) -> bool
@@ -126,18 +128,20 @@ fn put_members(out: &mut Buffer, members: &[(String, Value)], around: usize) -> 
     ensures fits { result ≡ leb (around + depth_members (members_of members.now)) 254 }
     ensures written { result ≡ true → out.new.written ≡ out.old.written ++ render_members (members_of members.now) }
 {
-    let [(key, value), rest @ ..] = members else { return true };
-    put_string(out, key.as_bytes(), 1 + around);
-    out.push_unchecked(b':');
-    if !put_value(out, value, around) {
-        return false;
+    let mut left = members;
+    'members: while let [(key, value), rest @ ..] = left {
+        put_string(out, key.as_bytes(), 1 + around);
+        out.push_unchecked(b':');
+        if !put_value(out, value, around) {
+            return false;
+        }
+        if rest.len() > 0 {
+            out.reserve(1 + around);
+            out.push_unchecked(b',');
+        }
+        left = rest;
     }
-    if rest.len() == 0 {
-        return true;
-    }
-    out.reserve(1 + around);
-    out.push_unchecked(b',');
-    put_members(out, rest, around)
+    true
 }
 
 fn put_int(out: &mut Buffer, n: i64, around: usize)

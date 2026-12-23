@@ -2,14 +2,15 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌≤◌
 from Rattle.buffer.specs use Buffer
-from Rattle.value.specs use escape_all
+from Rattle.value.specs use depth_items, depth_members, escape_all, render_items, render_members
 from Rattle.value.types use
     Array, Bool as Boolean, Int, Null, Object, Str, Value, Value-Object-pair,
     Value-Object-pair-list, Value-Object-pair-list-back, Value-Object-pair-list-cons,
     Value-Object-pair-list-nil, Value-Object-pair-make, Value-list, Value-list-back,
     Value-list-cons, Value-list-nil
-from Rattle.writer.crate.given use put_string-given
+from Rattle.writer.crate.given use put_items-given, put_members-given, put_string-given
 from RattleOwnership.References use MutValue, RefValue
+from native.Bool use leb
 from native.List use length
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
@@ -43,6 +44,31 @@ put_items-size _ items _ = weight_items (Value-list-back items.now)
 
 abbrev pub put_members-size : MutValue Buffer → RefValue (List (List ℕ × Value)) → ℕ → ℕ
 put_members-size _ members _ = weight_members (Value-Object-pair-list-back members.now)
+
+abbrev pub put_items {𝓁} : put_items-given {𝓁, _}
+put_items = record {
+  items = λ now.
+      (now.out.old.written ++ render_items (Value-list-back now.left.now)
+        ≡ now.args.out.old.written ++ render_items (Value-list-back now.args.items.now))
+      × (leb (now.around + depth_items (Value-list-back now.left.now)) 254
+        ≡ leb (now.around + depth_items (Value-list-back now.args.items.now)) 254)
+      × now.around ≤ now.out.old.room
+      × weight_items (Value-list-back now.left.now) ≤ weight_items (Value-list-back now.args.items.now);
+  items-measure = λ now. length now.left;
+}
+
+abbrev pub put_members {𝓁} : put_members-given {𝓁, _}
+put_members = record {
+  members = λ now.
+      (now.out.old.written ++ render_members (Value-Object-pair-list-back now.left.now)
+        ≡ now.args.out.old.written ++ render_members (Value-Object-pair-list-back now.args.members.now))
+      × (leb (now.around + depth_members (Value-Object-pair-list-back now.left.now)) 254
+        ≡ leb (now.around + depth_members (Value-Object-pair-list-back now.args.members.now)) 254)
+      × now.around ≤ now.out.old.room
+      × weight_members (Value-Object-pair-list-back now.left.now)
+        ≤ weight_members (Value-Object-pair-list-back now.args.members.now);
+  members-measure = λ now. length now.left;
+}
 
 abbrev pub put_string {𝓁} : put_string-given {𝓁, _}
 put_string = record {

@@ -126,3 +126,22 @@ fn strings_then_integers() {
         check(&Value::Array(items), &text);
     }
 }
+
+/// Stack use must not grow with the length of an array or an object.
+#[test]
+fn long_lists() {
+    let mut items = Vec::new();
+    let mut members = Vec::new();
+    let mut text = String::from("[");
+    for i in 0..1_000_000 {
+        items.push(Value::Null);
+        members.push((String::new(), Value::Null));
+        text.push_str(if i == 0 { "null" } else { ",null" });
+    }
+    text.push_str("]");
+    check(&Value::Array(items), &text);
+    match write(&Value::Object(members)) {
+        Ok(bytes) => assert!(bytes.len() == 1 + 1_000_000 * 8),
+        Err(_) => panic!("too deep"),
+    }
+}
