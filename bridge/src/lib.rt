@@ -1,0 +1,230 @@
+//! Builds a value, and takes one apart, one piece at a time. This is for callers that can't hold a `Value`,
+//! such as C. They may call it in any order: what makes no sense is refused.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use value::Value;
+
+ghost { from Rattle.core.specs.Text.Utf8 use IsUtf8 };
+ghost { from Rattle.value.specs use depth, render };
+ghost { from Rattle.value.types use Array, Int, Null, Object, Str, Value, Value-list-back as items_of, Value-Object-pair-list-back as members_of };
+ghost { from native.List use get_elem? as item_at };
+
+/// Values that are still to be put into an array or an object. A key waits as a string, before its value.
+#[derive(Drop)]
+pub struct Builder {
+    values: Vec<Value>,
+}
+
+impl Builder {
+    pub fn new() -> Builder
+        ensures { result.values ≡ [] }
+    {
+        Builder { values: Vec::new() }
+    }
+
+    pub fn put_null(&mut self)
+        ensures { self.new.values ≡ self.old.values ++ [ Null ] }
+    {
+        self.values.push(Value::Null);
+    }
+
+    pub fn put_bool(&mut self, value: bool)
+        ensures { self.new.values ≡ self.old.values ++ [ specs.boolean value ] }
+    {
+        self.values.push(Value::Bool(value));
+    }
+
+    pub fn put_int(&mut self, value: i64)
+        ensures { self.new.values ≡ self.old.values ++ [ Int value ] }
+    {
+        self.values.push(Value::Int(value));
+    }
+
+    /// False if the text isn't UTF-8.
+    pub fn put_str(&mut self, text: &[u8]) -> bool
+        ensures put { result ≡ true → IsUtf8 text.now × (self.new.values ≡ self.old.values ++ [ Str text.now ]) }
+        ensures refused { result ≡ false → (¬ IsUtf8 text.now) × (self.new.values ≡ self.old.values) }
+    {
+        match core::str::from_utf8(text) {
+            Ok(text) => {
+                self.values.push(Value::Str(text.to_owned()));
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// Puts the last `count` values into an array. False if there are fewer.
+    pub fn close_array(&mut self, count: usize) -> bool
+        ensures put {
+            result ≡ true
+            → (front : List Value) × (items : List Value) × (self.old.values ≡ front ++ items) × (length items ≡ count)
+              × (self.new.values ≡ front ++ [ Array (items_of items) ])
+        }
+        ensures refused { result ≡ false → length self.old.values < count × (self.new.values ≡ self.old.values) }
+    {
+        let len = self.values.len();
+        if count > len {
+            return false;
+        }
+        let items = self.values.split_off(len - count);
+        self.values.push(Value::Array(items));
+        true
+    }
+
+    /// Puts the last `count` keys and values into an object. False if there are fewer, or a key isn't a string,
+    /// and then those values may be lost.
+    pub fn close_object(&mut self, count: usize) -> bool
+        ensures put {
+            result ≡ true
+            → (front : List Value) × (members : List (List ℕ × Value)) × (self.old.values ≡ front ++ specs.waiting members)
+              × (length members ≡ count) × (self.new.values ≡ front ++ [ Object (members_of members) ])
+        }
+        ensures refused {
+            result ≡ false → (front : List Value) (members : List (List ℕ × Value))
+            → self.old.values ≡ front ++ specs.waiting members → length members ≢ count
+        }
+    {
+        let len = self.values.len();
+        if count > len / 2 {
+            return false;
+        }
+        let parts = self.values.split_off(len - 2 * count);
+        let Some(members) = pair_up(parts) else {
+            return false;
+        };
+        self.values.push(Value::Object(members));
+        true
+    }
+
+    /// The text of the only value. Nothing if there isn't just one, or it nests deeper than 254.
+    pub fn write(&self) -> Option<Vec<u8>>
+        ensures {
+            elim result [
+              | Some text ↦ (v : Value) × (self.now.values ≡ [ v ]) × depth v ≤ 254 × (text ≡ render v)
+              | None ↦ (v : Value) → self.now.values ≡ [ v ] → 254 < depth v
+            ]
+        }
+    {
+        let [value] = self.values.as_slice() else {
+            return None;
+        };
+        match writer::write(value) {
+            Ok(text) => Some(text),
+            Err(_) => None,
+        }
+    }
+}
+
+/// Nothing if a key isn't a string, or the last one has no value.
+fn pair_up(parts: Vec<Value>) -> Option<Vec<(String, Value)>>
+    ensures {
+        elim result [
+          | Some members ↦ parts ≡ specs.waiting members
+          | None ↦ (members : List (List ℕ × Value)) → parts ≢ specs.waiting members
+        ]
+    }
+{
+    let mut members = Vec::new();
+    let mut left = parts.into_iter();
+    'parts: while let Some(key) = left.next() {
+        let Value::Str(key) = key else {
+            return None;
+        };
+        let Some(value) = left.next() else {
+            return None;
+        };
+        members.push((key, value));
+    }
+    Some(members)
+}
+
+/// The variant, in the order of the type.
+pub fn kind(value: &Value) -> u32
+    ensures { result ≡ specs.kind value.now }
+{
+    match value {
+        Value::Null => 0,
+        Value::Bool(_) => 1,
+        Value::Int(_) => 2,
+        Value::Str(_) => 3,
+        Value::Array(_) => 4,
+        Value::Object(_) => 5,
+    }
+}
+
+pub fn as_bool(value: &Value) -> Option<bool>
+    ensures { (b : Bool) → (value.now ≡ specs.boolean b) ↔ (result ≡ Some b) }
+{
+    match value {
+        Value::Bool(b) => Some(*b),
+        _ => None,
+    }
+}
+
+pub fn as_int(value: &Value) -> Option<i64>
+    ensures { (n : ℤ) → (value.now ≡ Int n) ↔ (result ≡ Some n) }
+{
+    match value {
+        Value::Int(n) => Some(*n),
+        _ => None,
+    }
+}
+
+pub fn as_str(value: &Value) -> Option<&[u8]>
+    ensures {
+        elim result [
+          | Some text ↦ value.now ≡ Str text.now
+          | None ↦ (text : List ℕ) → value.now ≢ Str text
+        ]
+    }
+{
+    match value {
+        Value::Str(text) => Some(text.as_bytes()),
+        _ => None,
+    }
+}
+
+/// How many items or members it has.
+pub fn count(value: &Value) -> usize
+    ensures { result ≡ length (specs.inside value.now) }
+{
+    match value {
+        Value::Array(items) => items.len(),
+        Value::Object(members) => members.len(),
+        _ => 0,
+    }
+}
+
+/// An item, or a member's value.
+pub fn item(value: &Value, index: usize) -> Option<&Value>
+    ensures {
+        elim result [
+          | Some it ↦ item_at (specs.inside value.now) index ≡ Some it.now
+          | None ↦ length (specs.inside value.now) ≤ index
+        ]
+    }
+{
+    match value {
+        Value::Array(items) if index < items.len() => Some(&items[index]),
+        Value::Object(members) if index < members.len() => Some(&members[index].1),
+        _ => None,
+    }
+}
+
+/// A member's key.
+pub fn key(value: &Value, index: usize) -> Option<&[u8]>
+    ensures {
+        elim result [
+          | Some it ↦ item_at (specs.keys_of value.now) index ≡ Some it.now
+          | None ↦ length (specs.keys_of value.now) ≤ index
+        ]
+    }
+{
+    match value {
+        Value::Object(members) if index < members.len() => Some(members[index].0.as_bytes()),
+        _ => None,
+    }
+}

@@ -1,0 +1,14 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.bridge.crate.given use pair_up-given
+from Rattle.bridge.specs use waiting
+from native.List use length
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub pair_up {𝓁} : pair_up-given {𝓁, _}
+pair_up = record {
+  parts = λ now. now.args.parts ≡ waiting now.members ++ now.left;
+  parts-measure = λ now. length now.left;
+}

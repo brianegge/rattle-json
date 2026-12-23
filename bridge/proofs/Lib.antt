@@ -1,0 +1,56 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Pieces
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌
+from Rattle.bridge.crate.proofs.Pieces use
+    after_members, drop_front, key_at, length_keys, length_values, length_waiting, listed_back,
+    not_a_key, value_at, waiting_push
+use Rattle.bridge.crate.needs as needs
+from Rattle.bridge.specs use waiting
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.value.types use Str
+from native.List use drop, length, length-append, take-append-drop
+from std.List use List, append-nil, ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto, append-nil, length_waiting, waiting_push, listed_back, length_values, length_keys, value_at, key_at)
+
+pub impl-Builder-close_array-returns-clause-put {𝓁} : needs.impl-Builder-close_array-returns-clause-put-goal {𝓁}
+impl-Builder-close_array-returns-clause-put known _ =
+    let split = known.split_off-items.ensures in
+    (known.borrow-split_off.new, known.split_off-items.result,
+      grind only (split.front, split.rest, take-append-drop (known.len-len.result - known.args.count) known.args.self.old.values),
+      omega (split.keeps, split.takes, known.len-len.ensures.value, known.if-count-len.is),
+      grind only (known.push.ensures.value, known.end-self))
+
+pub impl-Builder-close_object-returns-clause-put {𝓁} : needs.impl-Builder-close_object-returns-clause-put-goal {𝓁}
+impl-Builder-close_object-returns-clause-put known _ =
+    let split = known.split_off-parts.ensures in
+    let members = known.in-Some.field-0 in
+    let paired : known.split_off-parts.result ≡ waiting members = grind only (known.pair_up-members.ensures.value, known.in-Some.is) in
+    let long : length known.split_off-parts.result ≡ 2 * length members = ap length paired ∙ length_waiting members in
+    (known.borrow-split_off.new, members,
+      grind only (split.front, split.rest, paired, take-append-drop (known.len-len.result - 2 * known.args.count) known.args.self.old.values),
+      grind only (split.takes, long, known.len-len.ensures.value, known.if-count-len.is),
+      grind only (known.push.ensures.value, known.end-self))
+
+pub impl-Builder-close_object-returns-else-pair_up-clause-refused {𝓁} : needs.impl-Builder-close_object-returns-else-pair_up-clause-refused-goal {𝓁}
+impl-Builder-close_object-returns-else-pair_up-clause-refused known _ front members is long =
+    let split = known.split_off-parts.ensures in
+    let size : length known.args.self.old.values ≡ length front + 2 * length members =
+        ap length is ∙ length-append front (waiting members) ∙ ap (λ n. length front + n) (length_waiting members) in
+    let start : known.len-len.result - 2 * known.args.count ≡ length front = omega only (size, long, known.len-len.ensures.value) in
+    let rest : known.split_off-parts.result ≡ waiting members =
+        split.rest ∙ ap (λ n. drop n known.args.self.old.values) start ∙ ap (λ l. drop (length front) l) is ∙ drop_front front (waiting members) in
+    let refused : (all : _) → known.split_off-parts.result ≢ waiting all = grind only (known.pair_up-members.ensures.value, known.in-None.is) in
+    refused members rest
+
+pub pair_up-returns-else-key {𝓁} : needs.pair_up-returns-else-key-goal {𝓁}
+pair_up-returns-else-key known all is =
+    let first = known.in-Some.field-0 in
+    let left : known.parts.left ≡ first ∷ known.borrow-next.new = grind (known.next.ensures.value, known.in-Some.is) in
+    let more = after_members known.parts.members all (first ∷ known.borrow-next.new)
+        (ap (λ l. waiting known.parts.members ++ l) (sym left) ∙ sym known.parts.invariant ∙ is) in
+    let other : (text : List ℕ) → first ≢ Str text = λ text e. grind only (known.in_default.is, e) in
+    not_a_key more.0 first known.borrow-next.new other more.1

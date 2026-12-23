@@ -1,0 +1,55 @@
+-- How a value looks to code that builds it, or takes it apart, one piece at a time.
+
+from Prim.Native.Nat use ℕ
+from Rattle.value.types use
+    Array, Bool as Boolean, Int, Null, Object, Str, Value, Value-Object-pair-list,
+    Value-Object-pair-list-cons, Value-Object-pair-list-nil, Value-Object-pair-make, Value-list,
+    Value-list-cons, Value-list-nil
+from std.Bool use Bool
+from std.List use List, [], ◌∷◌
+
+-- `Bool` is also a type, so a contract can't name the variant.
+abbrev pub boolean : Bool → Value
+boolean b = Boolean b
+
+abbrev pub kind : Value → ℕ
+kind Null = 0
+kind (Boolean _) = 1
+kind (Int _) = 2
+kind (Str _) = 3
+kind (Array _) = 4
+kind (Object _) = 5
+
+abbrev pub listed : Value-list → List Value
+listed Value-list-nil = []
+listed (Value-list-cons first rest) = first ∷ listed rest
+
+abbrev pub keys : Value-Object-pair-list → List (List ℕ)
+keys Value-Object-pair-list-nil = []
+keys (Value-Object-pair-list-cons (Value-Object-pair-make key _) rest) = key ∷ keys rest
+
+abbrev pub values : Value-Object-pair-list → List Value
+values Value-Object-pair-list-nil = []
+values (Value-Object-pair-list-cons (Value-Object-pair-make _ value) rest) = value ∷ values rest
+
+-- What is directly inside: an array's items, or an object's values.
+abbrev pub inside : Value → List Value
+inside Null = []
+inside (Boolean _) = []
+inside (Int _) = []
+inside (Str _) = []
+inside (Array items) = listed items
+inside (Object members) = values members
+
+abbrev pub keys_of : Value → List (List ℕ)
+keys_of Null = []
+keys_of (Boolean _) = []
+keys_of (Int _) = []
+keys_of (Str _) = []
+keys_of (Array _) = []
+keys_of (Object members) = keys members
+
+-- An object's members, as they wait to be put into it: each key as a string, and then its value.
+abbrev pub waiting : List (List ℕ × Value) → List Value
+waiting [] = []
+waiting ((key, value) ∷ rest) = Str key ∷ value ∷ waiting rest

@@ -1,8 +1,9 @@
-//! What the C shim calls. This crate is not proved, since foreign code calls into it. So it only passes
-//! values on, and it checks what the shim gives it.
+//! What the C shim calls. This crate is not proved, since foreign code calls into it. So it only turns
+//! pointers into references and back, and every decision is in `bridge`, which is proved.
 
 #![dialect(Rust)]
 
+use bridge::Builder;
 use parser::Problem;
 use std::alloc::Heap;
 use value::Value;
@@ -10,14 +11,20 @@ use value::Value;
 #[global_allocator]
 static HEAP: Heap = Heap;
 
-/// Values that are still to be put into an array or an object. A key waits as a string.
-pub struct Builder {
-    stack: Vec<Value>,
+/// Gives the bytes' address, or null if there are none.
+fn lend(bytes: Option<&[u8]>, length: &mut usize) -> *const u8 {
+    match bytes {
+        Some(bytes) => {
+            *length = bytes.len();
+            bytes.as_ptr()
+        }
+        None => std::ptr::null(),
+    }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rj_builder() -> *mut Builder {
-    Box::into_raw(Box::new(Builder { stack: Vec::new() }))
+    Box::into_raw(Box::new(Builder::new()))
 }
 
 /// # Safety
@@ -29,77 +36,46 @@ pub unsafe extern "C" fn rj_builder_free(builder: *mut Builder) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rj_put_null(builder: &mut Builder) {
-    builder.stack.push(Value::Null);
+    builder.put_null();
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rj_put_bool(builder: &mut Builder, value: bool) {
-    builder.stack.push(Value::Bool(value));
+    builder.put_bool(value);
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rj_put_int(builder: &mut Builder, value: i64) {
-    builder.stack.push(Value::Int(value));
+    builder.put_int(value);
 }
 
-/// False if the text isn't UTF-8.
 #[unsafe(no_mangle)]
 pub extern "C" fn rj_put_str(builder: &mut Builder, text: &[u8]) -> bool {
-    match String::from_utf8(text.to_vec()) {
-        Ok(text) => {
-            builder.stack.push(Value::Str(text));
-            true
-        }
-        Err(_) => false,
-    }
+    builder.put_str(text)
 }
 
-/// Puts the last `count` values into an array. False if there are fewer.
 #[unsafe(no_mangle)]
 pub extern "C" fn rj_close_array(builder: &mut Builder, count: usize) -> bool {
-    let len = builder.stack.len();
-    if count > len {
-        return false;
-    }
-    let items = builder.stack.split_off(len - count);
-    builder.stack.push(Value::Array(items));
-    true
+    builder.close_array(count)
 }
 
-/// Puts the last `count` keys and values into an object. False if there are fewer, or a key isn't a string.
 #[unsafe(no_mangle)]
 pub extern "C" fn rj_close_object(builder: &mut Builder, count: usize) -> bool {
-    let len = builder.stack.len();
-    if count > len / 2 {
-        return false;
-    }
-    let mut parts = builder.stack.split_off(len - 2 * count).into_iter();
-    let mut members = Vec::with_capacity(count);
-    while let Some(key) = parts.next() {
-        let Value::Str(key) = key else { return false };
-        let Some(value) = parts.next() else { return false };
-        members.push((key, value));
-    }
-    builder.stack.push(Value::Object(members));
-    true
+    builder.close_object(count)
 }
 
-/// The text of the only value, or null if there isn't just one, or it nests too deep.
+/// Null if there isn't just one value, or it nests too deep.
 #[unsafe(no_mangle)]
 pub extern "C" fn rj_write(builder: &Builder) -> *mut Vec<u8> {
-    if builder.stack.len() != 1 {
-        return std::ptr::null_mut();
-    }
-    match writer::write(&builder.stack[0]) {
-        Ok(text) => Box::into_raw(Box::new(text)),
-        Err(_) => std::ptr::null_mut(),
+    match builder.write() {
+        Some(text) => Box::into_raw(Box::new(text)),
+        None => std::ptr::null_mut(),
     }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rj_text(text: &Vec<u8>, length: &mut usize) -> *const u8 {
-    *length = text.len();
-    text.as_ptr()
+    lend(Some(text.as_slice()), length)
 }
 
 /// # Safety
@@ -147,69 +123,44 @@ pub unsafe extern "C" fn rj_value_free(value: *mut Value) {
     drop(unsafe { Box::from_raw(value) });
 }
 
-/// The variant, in the order of the type.
 #[unsafe(no_mangle)]
 pub extern "C" fn rj_kind(value: &Value) -> u32 {
-    match value {
-        Value::Null => 0,
-        Value::Bool(_) => 1,
-        Value::Int(_) => 2,
-        Value::Str(_) => 3,
-        Value::Array(_) => 4,
-        Value::Object(_) => 5,
-    }
+    bridge::kind(value)
 }
 
-/// An integer, or a bool as 0 or 1.
+#[unsafe(no_mangle)]
+pub extern "C" fn rj_bool(value: &Value) -> bool {
+    bridge::as_bool(value) == Some(true)
+}
+
+/// 0 for another value.
 #[unsafe(no_mangle)]
 pub extern "C" fn rj_int(value: &Value) -> i64 {
-    match value {
-        Value::Int(n) => *n,
-        Value::Bool(true) => 1,
-        _ => 0,
-    }
+    bridge::as_int(value).unwrap_or(0)
 }
 
-/// A string's bytes, or null for another value.
+/// Null for another value.
 #[unsafe(no_mangle)]
 pub extern "C" fn rj_str(value: &Value, length: &mut usize) -> *const u8 {
-    match value {
-        Value::Str(text) => {
-            *length = text.len();
-            text.as_ptr()
-        }
-        _ => std::ptr::null(),
-    }
+    lend(bridge::as_str(value), length)
 }
 
-/// How many items or members it has.
 #[unsafe(no_mangle)]
 pub extern "C" fn rj_count(value: &Value) -> usize {
-    match value {
-        Value::Array(items) => items.len(),
-        Value::Object(members) => members.len(),
-        _ => 0,
-    }
+    bridge::count(value)
 }
 
-/// An item, or a member's value. Null if there is none at this index.
+/// Null if there is none at this index.
 #[unsafe(no_mangle)]
 pub extern "C" fn rj_item(value: &Value, index: usize) -> *const Value {
-    match value {
-        Value::Array(items) if index < items.len() => &raw const items[index],
-        Value::Object(members) if index < members.len() => &raw const members[index].1,
-        _ => std::ptr::null(),
+    match bridge::item(value, index) {
+        Some(it) => it,
+        None => std::ptr::null(),
     }
 }
 
-/// A member's key, or null if there is none at this index.
+/// Null if there is none at this index.
 #[unsafe(no_mangle)]
 pub extern "C" fn rj_key(value: &Value, index: usize, length: &mut usize) -> *const u8 {
-    match value {
-        Value::Object(members) if index < members.len() => {
-            *length = members[index].0.len();
-            members[index].0.as_ptr()
-        }
-        _ => std::ptr::null(),
-    }
+    lend(bridge::key(value, index), length)
 }

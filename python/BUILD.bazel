@@ -7,9 +7,9 @@ rattle_library(
     cc_deps = [],
     proved = False,
     deps = [
+        "//bridge",
         "//parser",
         "//value",
-        "//writer",
         "@rattle//library/std",
     ],
 )

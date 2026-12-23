@@ -1,0 +1,62 @@
+-- Facts on how values wait, and on what is directly inside one.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌
+from Rattle.bridge.specs use keys, listed, values, waiting
+from Rattle.value.types use
+    Str, Value, Value-Object-pair-list-back, Value-list-back
+from native.List use drop, get_elem?, length, length-append
+from RattleGenerated.Prelude use None, Option, Some
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+abbrev pub Pair : Type 0
+Pair = List ℕ × Value
+
+pub length_waiting : (members : List Pair) → length (waiting members) ≡ 2 * length members
+length_waiting [] = refl
+length_waiting ((k, v) ∷ rest) = grind (length_waiting rest)
+
+pub waiting_push : (members : List Pair) (k : List ℕ) (v : Value) (rest : List Value)
+    → waiting (members ++ [ (k, v) ]) ++ rest ≡ waiting members ++ (Str k ∷ v ∷ rest)
+waiting_push [] k v rest = refl
+waiting_push ((_, _) ∷ more) k v rest = grind (waiting_push more k v rest)
+
+-- If what waits starts with whole members, so does what follows them.
+pub after_members : (members all : List Pair) (rest : List Value) → waiting members ++ rest ≡ waiting all
+    → (more : List Pair) × (rest ≡ waiting more)
+after_members [] all rest is = (all, is)
+after_members ((k, v) ∷ members) [] rest is = absurd grind
+after_members ((k, v) ∷ members) ((_, _) ∷ all) rest is = after_members members all rest (grind only is)
+
+pub not_a_key : (more : List Pair) (first : Value) (rest : List Value) → ((text : List ℕ) → first ≢ Str text)
+    → first ∷ rest ≢ waiting more
+not_a_key [] first rest other is = absurd grind
+not_a_key ((k, _) ∷ _) first rest other is = other k (grind only is)
+
+pub drop_front : (front back : List Value) → drop (length front) (front ++ back) ≡ back
+drop_front [] back = refl
+drop_front (_ ∷ front) back = drop_front front back
+
+pub listed_back : (items : List Value) → listed (Value-list-back items) ≡ items
+listed_back [] = refl
+listed_back (x ∷ rest) = ap (λ l. x ∷ l) (listed_back rest)
+
+pub length_values : (members : List Pair) → length (values (Value-Object-pair-list-back members)) ≡ length members
+length_values [] = refl
+length_values ((_, _) ∷ rest) = ap suc (length_values rest)
+
+pub length_keys : (members : List Pair) → length (keys (Value-Object-pair-list-back members)) ≡ length members
+length_keys [] = refl
+length_keys ((_, _) ∷ rest) = ap suc (length_keys rest)
+
+pub value_at : (members : List Pair) (i : ℕ) (it : Pair) → get_elem? members i ≡ Some it
+    → get_elem? (values (Value-Object-pair-list-back members)) i ≡ Some it.1
+value_at [] i it is = absurd grind
+value_at ((_, _) ∷ _) zero it is = grind
+value_at ((_, _) ∷ rest) (suc i) it is = value_at rest i it is
+
+pub key_at : (members : List Pair) (i : ℕ) (it : Pair) → get_elem? members i ≡ Some it
+    → get_elem? (keys (Value-Object-pair-list-back members)) i ≡ Some it.0
+key_at [] i it is = absurd grind
+key_at ((_, _) ∷ _) zero it is = grind
+key_at ((_, _) ∷ rest) (suc i) it is = key_at rest i it is

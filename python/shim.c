@@ -33,6 +33,7 @@ void rj_text_free(Text *);
 Value *rj_parse(const uint8_t *, size_t, Failure *);
 void rj_value_free(Value *);
 uint32_t rj_kind(const Value *);
+bool rj_bool(const Value *);
 int64_t rj_int(const Value *);
 const uint8_t *rj_str(const Value *, size_t *);
 size_t rj_count(const Value *);
@@ -165,7 +166,7 @@ static PyObject *take(const Value *value) {
     case KIND_NULL:
         return Py_NewRef(Py_None);
     case KIND_BOOL:
-        return PyBool_FromLong((long)rj_int(value));
+        return PyBool_FromLong(rj_bool(value));
     case KIND_INT:
         return PyLong_FromLongLong(rj_int(value));
     case KIND_STR: {
