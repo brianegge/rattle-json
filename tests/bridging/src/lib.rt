@@ -1,0 +1,50 @@
+//! Runs the crate `bridge`, and links its theorem into a verified program.
+
+#![dialect(Rust)]
+
+#[cfg(test)]
+use bridge::Builder;
+#[cfg(test)]
+use value::Value;
+
+#[test]
+fn builds_and_writes() {
+    let mut builder = Builder::new();
+    assert!(builder.write().is_none());
+    assert!(builder.put_str(b"k"));
+    builder.put_int(-5);
+    builder.put_null();
+    builder.put_bool(true);
+    assert!(builder.write().is_none());
+    assert!(builder.close_array(3));
+    assert!(builder.close_object(1));
+    match builder.write() {
+        Some(text) => assert!(text.as_slice() == b"{\"k\":[-5,null,true]}"),
+        None => panic!("nothing"),
+    }
+}
+
+#[test]
+fn refuses() {
+    let mut builder = Builder::new();
+    assert!(!builder.close_array(1));
+    assert!(!builder.close_object(1));
+    assert!(!builder.close_object(usize::MAX));
+    assert!(!builder.close_array(usize::MAX));
+    assert!(!builder.put_str(b"\xff"));
+    builder.put_int(1);
+    builder.put_int(2);
+    assert!(!builder.close_object(1));
+}
+
+#[test]
+fn takes_apart() {
+    let value = Value::Object(vec![(String::from("a"), Value::Array(vec![Value::Int(7), Value::Bool(true)]))]);
+    assert!(bridge::kind(&value) == 5 && bridge::count(&value) == 1);
+    assert!(bridge::key(&value, 0) == Some(b"a".as_slice()) && bridge::key(&value, 1).is_none());
+    assert!(bridge::item(&value, 1).is_none());
+    let Some(array) = bridge::item(&value, 0) else { panic!("no item") };
+    assert!(bridge::kind(array) == 4 && bridge::count(array) == 2 && bridge::key(array, 0).is_none());
+    let Some(last) = bridge::item(array, 1) else { panic!("no item") };
+    assert!(bridge::as_bool(last) == Some(true) && bridge::as_int(last).is_none() && bridge::as_str(last).is_none());
+}

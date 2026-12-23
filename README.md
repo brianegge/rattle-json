@@ -49,6 +49,7 @@ text. It accepts RFC 8259's whitespace and escapes, and reads `-0` as `0`.
 | If parsing any bytes gives `v`, those bytes are JSON for `v` | `sound` in `parser/src/lib.rt` |
 | Writing and parsing terminate and never panic, on any input | `#![total]` in both |
 | The program never panics. If it exits with 0, the input was JSON for some value and the output is its compact text. It never refuses the compact text of a value within the limit | `main` in `json/src/main.rt` |
+| Building a value piece by piece, or taking one apart, gives exactly the pieces asked for | `bridge/src/lib.rt` |
 | The key cache returns the key that was asked for, for any hash function that returns at all | `key` in `cache/src/lib.rt` |
 
 No proof is left open, and no axiom is added.
@@ -64,6 +65,7 @@ The specs are what you trust. The files in `proofs/` need no review.
 | `json/specs/Lib.antt` | 21 | What the program may answer |
 | `cli/specs/` | 69 | Which system calls it may make |
 | `buffer/specs/Lib.antt` | 9 | A buffer's bytes and room |
+| `bridge/specs/Lib.antt` | 55 | What is directly inside a value |
 
 Also read the `requires` and `ensures` in the table above. `parser/specs/Lib.antt` (52 lines) only serves
 the parser's inner functions.
@@ -112,6 +114,7 @@ python3 tests/compare.py   # needs the build; takes an optional seed
 | `cache`, `parser` | The key cache and the parser that uses it |
 | `roundtrip` | The round trip, as a function whose contract is the theorem |
 | `cli`, `json` | System calls and the program |
+| `bridge` | Builds a value and takes one apart, piece by piece, for callers like C |
 | `python` | The Python extension: not proved |
 
 `cli/` is adapted from Rattle's `examples/zlib/cli`, under the Apache License 2.0. See `cli/LICENSE` and

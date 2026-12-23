@@ -1,0 +1,16 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "bridging",
+    deps = [
+        "//bridge",
+        "//value",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "bridging_test",
+    size = "small",
+    crate = ":bridging",
+)

@@ -14,13 +14,14 @@ each one out here. As of 2026-12-23 the four from December 2026 have no fixed re
 
 ## What is not proved
 
-Rattle can't prove a library that foreign code calls. So the extension has three layers:
+Rattle can't prove a library that foreign code calls. So the extension has these layers:
 
 | Layer | Lines | Status |
 |---|---|---|
 | `value`, `buffer`, `writer`, `cache`, `parser` | | Proved, each as a library. The program `json` is a verified program with all of them |
-| `python/src/lib.rt` | 215 | Not proved. It passes values on and checks the shim's arguments |
-| `python/shim.c` | 286 | Not proved. C, with all the usual risks: reference counts, buffers, exceptions |
+| `bridge` | | Proved, as a library and in a test program: builds a value and takes one apart, piece by piece, and refuses calls that make no sense |
+| `python/src/lib.rt` | 166 | Not proved. It turns pointers into references and back, and calls `bridge` and `parser` |
+| `python/shim.c` | 287 | Not proved. C, with all the usual risks: reference counts, buffers, exceptions |
 
 A mistake in the last two can corrupt memory just as orjson's did. The fourth advisory above is of that kind,
 and a proof of the parser would not have caught it. The extension's build also uses a compiler path (`o3`,
@@ -38,50 +39,72 @@ stops, and the second always does, so the runs can find such a bug.
 
 ```
 rattle-json
-  mixed          ok x3  (223897 documents)
-  nested         ok x3  (665784 documents)
-  loads          ok x3  (235300 documents)
+  mixed          ok x3  (236907 documents)
+  nested         ok x3  (837926 documents)
+  loads          ok x3  (233627 documents)
   released view  refused  (1 documents)
   deep dumps     refused  (1 documents)
   deep loads     refused  (1 documents)
 rattle-json, checked
-  mixed          ok x3  (186294 documents)
-  nested         ok x3  (853628 documents)
-  loads          ok x3  (282621 documents)
+  mixed          ok x3  (170101 documents)
+  nested         ok x3  (671573 documents)
+  loads          ok x3  (280497 documents)
   released view  refused  (1 documents)
   deep dumps     refused  (1 documents)
   deep loads     refused  (1 documents)
 rattle-json, checked, bugs back
   mixed          STOPPED by a run-time check x3  (0 documents)
   nested         STOPPED by a run-time check x3  (7900 documents)
-  loads          ok x3  (223117 documents)
+  loads          ok x3  (278972 documents)
   released view  refused  (1 documents)
   deep dumps     refused  (1 documents)
   deep loads     refused  (1 documents)
 orjson 3.13.0
-  mixed          CRASH (signal 6) x1, HEAP OVERRUN x1, ok x1  (142512 documents)
-  nested         ok x3  (765877 documents)
-  loads          ok x3  (261319 documents)
+  mixed          CRASH (signal 11) x1, CRASH (signal 6) x1, ok x1  (130540 documents)
+  nested         ok x3  (770694 documents)
+  loads          ok x3  (262877 documents)
   released view  read it  (1 documents)
   deep dumps     refused  (1 documents)
   deep loads     refused  (1 documents)
 orjson 3.11.4
-  mixed          ok x3  (273119 documents)
-  nested         CRASH (signal 6) x1, HEAP OVERRUN x2  (1150 documents)
-  loads          ok x3  (216511 documents)
+  mixed          ok x3  (234892 documents)
+  nested         CRASH (signal 6) x2, HEAP OVERRUN x1  (1150 documents)
+  loads          ok x3  (268061 documents)
   released view  read it  (1 documents)
   deep dumps     refused  (1 documents)
   deep loads     refused  (1 documents)
 orjson 3.9.14
-  mixed          ok x3  (213391 documents)
-  nested         ok x3  (1106426 documents)
-  loads          ok x3  (250372 documents)
+  mixed          ok x3  (160913 documents)
+  nested         ok x3  (1051605 documents)
+  loads          ok x3  (277850 documents)
   released view  read it  (1 documents)
   deep dumps     refused  (1 documents)
   deep loads     CRASH (signal 11)  (0 documents)
 ```
 
-To run it:
+## Tests of the C shim
+
+No proof covers the shim, so these stand in for one:
+
+- `shim_test.py`: answers, errors, and that references and memory stay level over thousands of rounds. It also
+  passes with the shim built under AddressSanitizer and UndefinedBehaviorSanitizer, which do catch a use
+  after free that was put in on purpose.
+- `no_memory_test.py`: fails each allocation of Python's in turn. Each time it is an exception, or the right answer.
+
+```
+PYTHONPATH=/tmp/ours python3 safety/shim_test.py
+
+gcc -shared -fPIC -o /tmp/fail_malloc.so safety/fail_malloc.c
+LD_PRELOAD=/tmp/fail_malloc.so PYTHONMALLOC=malloc PYTHONPATH=/tmp/ours python3 safety/no_memory_test.py
+
+bazel build //python:extension '--per_file_copt=python/shim\.c@-fsanitize=address,-fsanitize=undefined,-fno-sanitize-recover'
+mkdir -p /tmp/asan && cp -f bazel-bin/python/extension /tmp/asan/rattle_json.abi3.so
+LD_PRELOAD="$(gcc -print-file-name=libasan.so) $(gcc -print-file-name=libubsan.so)" \
+    ASAN_OPTIONS=detect_leaks=0 PYTHONMALLOC=malloc PYTHONPATH=/tmp/asan python3 safety/shim_test.py 200
+```
+
+## Running the comparison
+
 
 ```
 bazel build //python:extension
