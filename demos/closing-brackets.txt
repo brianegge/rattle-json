@@ -1,0 +1,108 @@
+# No room is reserved for an array's closing bracket
+
+## The change
+
+diff --git a/writer/src/lib.rt b/writer/src/lib.rt
+index 2569238..5534cee 100644
+--- a/writer/src/lib.rt
++++ b/writer/src/lib.rt
+@@ -83,7 +83,7 @@ fn put_value(out: &mut Buffer, value: &Value, around: usize) -> bool
+             if around == MAX_DEPTH {
+                 return false;
+             }
+-            out.reserve(2 + around);
++            out.reserve(1 + around);
+             out.push_unchecked(b'[');
+             let fits = put_items(out, items.as_slice(), around + 1);
+             out.push_unchecked(b']');
+
+## bazel build //writer
+
+ERROR: ~/dev/rattle-json/writer/BUILD.bazel:3:15: Checking the theorem of //writer:writer failed: (Exit 1): rattle failed: error executing RattleTheorem command (from _library rule target //writer:writer) bazel-out/k8-fastbuild/bin/external/rattle+/rattle theorem --crate-name writer --output bazel-out/k8-fastbuild/bin/writer/writer.theorem --threads 12 --logic-hashes ... (remaining 119 arguments skipped)
+
+Use --sandbox_debug to see verbose messages from the sandbox and retain the sandbox build root for debugging
+error: `put_value` has goals that its tactic doesn't prove
+  --> writer/src/lib.rt:40:1
+   |
+40 | fn put_value(out: &mut Buffer, value: &Value, around: usize) -> bool
+   | ^
+      this-call : ThisCall
+      args : { out : MutValue Buffer-Value; value : RefValue Value-Value; around : ℕ; }
+      requires : ⟦around ≤ out.old.room; few : around ≤ 254⟧ where out = args.out, around = args.around
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { around : args.around < (address_space target); }
+      in-Null : { is : args.value.now ≡ Value-make-Null; }
+      borrow-reserve : { new : Buffer-Value; }
+      reserve : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written; room : count ≤ self.new.room⟧ where self = { old = args.out.old; new = borrow-reserve.new; }, count = 4 + args.around; }
+      borrow-push_unchecked : { new : Buffer-Value; }
+      push_unchecked : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written ++ [ byte ]; room : self.new.room + 1 ≡ self.old.room⟧ where self = { old = borrow-reserve.new; new = borrow-push_unchecked.new; }, byte = 110; }
+      borrow-push_unchecked-in-Null : { new : Buffer-Value; }
+      push_unchecked-in-Null : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written ++ [ byte ]; room : self.new.room + 1 ≡ self.old.room⟧ where self = { old = borrow-push_unchecked.new; new = borrow-push_unchecked-in-Null.new; }, byte = 117; }
+      borrow-push_unchecked-in-Null-2 : { new : Buffer-Value; }
+      push_unchecked-in-Null-2 : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written ++ [ byte ]; room : self.new.room + 1 ≡ self.old.room⟧ where self = { old = borrow-push_unchecked-in-Null.new; new = borrow-push_unchecked-in-Null-2.new; }, byte = 108; }
+      push_unchecked-in-Null-3 : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written ++ [ byte ]; room : self.new.room + 1 ≡ self.old.room⟧ where self = { old = borrow-push_unchecked-in-Null-2.new; new = args.out.new; }, byte = 108; }
+      -- no longer known: in-Null, borrow-reserve, reserve, borrow-push_unchecked, push_unchecked, borrow-push_unchecked-in-Null, push_unchecked-in-Null, borrow-push_unchecked-in-Null-2, push_unchecked-in-Null-2, push_unchecked-in-Null-3
+      in-Bool : { field-0 : Bool; is : args.value.now ≡ Value-make-Bool in-Bool.field-0; }
+      if-value : { is : in-Bool.field-0 ≡ true; }
+      borrow-reserve-then-value : { new : Buffer-Value; }
+      reserve-then-value : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written; room : count ≤ self.new.room⟧ where self = { old = args.out.old; new = borrow-reserve-then-value.new; }, count = 4 + args.around; }
+      borrow-push_unchecked-then-value : { new : Buffer-Value; }
+      push_unchecked-then-value : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written ++ [ byte ]; room : self.new.room + 1 ≡ self.old.room⟧ where self = { old = borrow-reserve-then-value.new; new = borrow-push_unchecked-then-value.new; }, byte = 116; }
+      borrow-push_unchecked-then-value-2 : { new : Buffer-Value; }
+      push_unchecked-then-value-2 : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written ++ [ byte ]; room : self.new.room + 1 ≡ self.old.room⟧ where self = { old = borrow-push_unchecked-then-value.new; new = borrow-push_unchecked-then-value-2.new; }, byte = 114; }
+      borrow-push_unchecked-then-value-3 : { new : Buffer-Value; }
+      push_unchecked-then-value-3 : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written ++ [ byte ]; room : self.new.room + 1 ≡ self.old.room⟧ where self = { old = borrow-push_unchecked-then-value-2.new; new = borrow-push_unchecked-then-value-3.new; }, byte = 117; }
+      push_unchecked-then-value-4 : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written ++ [ byte ]; room : self.new.room + 1 ≡ self.old.room⟧ where self = { old = borrow-push_unchecked-then-value-3.new; new = args.out.new; }, byte = 101; }
+      -- no longer known: if-value, borrow-reserve-then-value, reserve-then-value, borrow-push_unchecked-then-value, push_unchecked-then-value, borrow-push_unchecked-then-value-2, push_unchecked-then-value-2, borrow-push_unchecked-then-value-3, push_unchecked-then-value-3, push_unchecked-then-value-4
+      if-value : { is : in-Bool.field-0 ≡ false; }
+      borrow-reserve-else-value : { new : Buffer-Value; }
+      reserve-else-value : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written; room : count ≤ self.new.room⟧ where self = { old = args.out.old; new = borrow-reserve-else-value.new; }, count = 5 + args.around; }
+      borrow-push_unchecked-else-value : { new : Buffer-Value; }
+      push_unchecked-else-value : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written ++ [ byte ]; room : self.new.room + 1 ≡ self.old.room⟧ where self = { old = borrow-reserve-else-value.new; new = borrow-push_unchecked-else-value.new; }, byte = 102; }
+      borrow-push_unchecked-else-value-2 : { new : Buffer-Value; }
+      push_unchecked-else-value-2 : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written ++ [ byte ]; room : self.new.room + 1 ≡ self.old.room⟧ where self = { old = borrow-push_unchecked-else-value.new; new = borrow-push_unchecked-else-value-2.new; }, byte = 97; }
+      borrow-push_unchecked-else-value-3 : { new : Buffer-Value; }
+      push_unchecked-else-value-3 : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written ++ [ byte ]; room : self.new.room + 1 ≡ self.old.room⟧ where self = { old = borrow-push_unchecked-else-value-2.new; new = borrow-push_unchecked-else-value-3.new; }, byte = 108; }
+      borrow-push_unchecked-else-value-4 : { new : Buffer-Value; }
+      push_unchecked-else-value-4 : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written ++ [ byte ]; room : self.new.room + 1 ≡ self.old.room⟧ where self = { old = borrow-push_unchecked-else-value-3.new; new = borrow-push_unchecked-else-value-4.new; }, byte = 115; }
+      push_unchecked-else-value-5 : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written ++ [ byte ]; room : self.new.room + 1 ≡ self.old.room⟧ where self = { old = borrow-push_unchecked-else-value-4.new; new = args.out.new; }, byte = 101; }
+      -- no longer known: in-Bool, if-value, borrow-reserve-else-value, reserve-else-value, borrow-push_unchecked-else-value, push_unchecked-else-value, borrow-push_unchecked-else-value-2, push_unchecked-else-value-2, borrow-push_unchecked-else-value-3, push_unchecked-else-value-3, borrow-push_unchecked-else-value-4, push_unchecked-else-value-4, push_unchecked-else-value-5
+      in-Int : { field-0 : ℤ; is : args.value.now ≡ Value-make-Int in-Int.field-0; }
+      ranges-n : { n : InRange (int_sort i64) in-Int.field-0; }
+      put_int : { result : ⊤; ensures : ⟦room : around ≤ out.new.room; written : out.new.written ≡ out.old.written ++ of_integer n⟧ where out = args.out, n = in-Int.field-0, around = args.around; }
+      -- no longer known: in-Int, ranges-n, put_int
+      in-Str : { field-0 : string-String-Value; is : args.value.now ≡ Value-make-Str in-Str.field-0; }
+      ranges-text : { text-facts : string-String-facts target in-Str.field-0; }
+      as_bytes : { result : slice-RefSlice-Value ℕ; ensures : ⟦same : result.now ≡ self.now; is_utf8 : specs.utf8.IsUtf8 self.now⟧ where self = { now = in-Str.field-0; }, result = as_bytes.result; range-length : (2 * (length as_bytes.result.now)) < (address_space target); range-items : EachItem ℕ (λ item. item < (2 ^ 8)) as_bytes.result.now; }
+      put_string : { result : ⊤; ensures : ⟦room : around ≤ out.new.room; written : out.new.written ≡ out.old.written ++ quoted text.now⟧ where out = args.out, text = as_bytes.result, around = args.around; }
+      -- no longer known: in-Str, ranges-text, as_bytes, put_string
+      in-Array : { field-0 : vec-Vec-Value Value-Value alloc-Global-Value; is : args.value.now ≡ Value-make-Array in-Array.field-0; }
+      ranges-items : { items-facts : vec-Vec-facts Value-Value alloc-Global-Value target (λ item. NoFact) (λ item. NoFact) in-Array.field-0; }
+      if-around-eq254 : { is : args.around ≡ 254; }
+      end-out : args.out.new ≡ args.out.old
+      -- no longer known: if-around-eq254, end-out
+      if-around-eq254 : { is : ¬ (args.around ≡ 254); }
+      borrow-reserve-in-Array : { new : Buffer-Value; }
+      reserve-in-Array : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written; room : count ≤ self.new.room⟧ where self = { old = args.out.old; new = borrow-reserve-in-Array.new; }, count = 1 + args.around; }
+      borrow-push_unchecked-in-Array : { new : Buffer-Value; }
+      push_unchecked-in-Array : { result : ⊤; ensures : ⟦written : self.new.written ≡ self.old.written ++ [ byte ]; room : self.new.room + 1 ≡ self.old.room⟧ where self = { old = borrow-reserve-in-Array.new; new = borrow-push_unchecked-in-Array.new; }, byte = 91; }
+      as_slice : { result : slice-RefSlice-Value Value-Value; ensures : { value : ⟦result.now ≡ self.now⟧ where self = { now = in-Array.field-0; }, result = as_slice.result; }; range-length : (length as_slice.result.now) < (address_space target); }
+      borrow-put_items : { new : Buffer-Value; }
+    goal put_items-fits-requires-clause-unnamed-1, line 88 : ⟦around ≤ out.old.room⟧ where out = { old = borrow-push_unchecked-in-Array.new; new = borrow-put_items.new; }, around = args.around + 1
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.writer.crate.needs use put_value-put_items-fits-requires-clause-unnamed-1-goal
+      pub put_value-put_items-fits-requires-clause-unnamed-1 {𝓁} : put_value-put_items-fits-requires-clause-unnamed-1-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      put_value-put_items-fits-requires-clause-unnamed-1 known = grind_qf
+
+found 1 error
+Target //writer:writer failed to build
+Use --verbose_failures to see the command lines of failed build steps.
+ERROR: Build did NOT complete successfully
+
+exit status: 1

@@ -83,7 +83,7 @@ fn put_value(out: &mut Buffer, value: &Value, around: usize) -> bool
             if around == MAX_DEPTH {
                 return false;
             }
-            out.reserve(2 + around);
+            out.reserve(1 + around);
             out.push_unchecked(b'[');
             let fits = put_items(out, items.as_slice(), around + 1);
             out.push_unchecked(b']');
