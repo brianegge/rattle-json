@@ -1,0 +1,12 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "json",
+    deps = [
+        "//cli",
+        "//parser",
+        "//value",
+        "//writer",
+        "@rattle//library/std",
+    ],
+)

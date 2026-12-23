@@ -1,0 +1,21 @@
+-- What the program `json` may give for an input.
+
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.value.specs use Valid, depth, render
+from Rattle.value.specs.Grammar use Spaced
+from Rattle.value.types use Value
+from std.List use List, []
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌
+
+-- The input is JSON for some value, and the output is that value's compact text.
+abbrev pub Compacts : (input output : List ℕ) → Type 0
+Compacts input output = (v : Value) × Spaced input v × depth v ≤ 254 × (output ≡ render v)
+
+-- The program never refuses what the writer gives.
+abbrev pub Refuses : (input : List ℕ) → Type 0
+Refuses input = (v : Value) → Valid v → depth v ≤ 254 → input ≢ render v
+
+abbrev pub Answers : (status : ℕ) → (input output : List ℕ) → Type 0
+Answers status input output =
+    ((status ≡ 0) × Compacts input output) ⊎ ((status ≡ 2) × (output ≡ []) × Refuses input)
