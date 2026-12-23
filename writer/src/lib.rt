@@ -11,7 +11,7 @@ use std::alloc::out_of_memory;
 use value::Value;
 
 ghost { from Rattle.core.specs.Numbers.Decimal use of_integer, of_natural };
-ghost { from Rattle.value.specs use hex_digit, depth, depth_items, depth_members, escape, quoted, render, render_items, render_members };
+ghost { from Rattle.value.specs use Valid, Valid_items, Valid_members, hex_digit, depth, depth_items, depth_members, escape, quoted, render, render_items, render_members };
 ghost { from Rattle.value.types use Value-list-back as items_of, Value-Object-pair-list-back as members_of };
 
 /// Arrays and objects nest at most this deep.
@@ -26,6 +26,7 @@ pub enum Error {
 pub fn write(value: &Value) -> Result<Vec<u8>, Error>
     ensures fits { depth value.now ≤ 254 → result ≡ Ok (render value.now) }
     ensures too_deep { 254 < depth value.now → result ≡ Err types.TooDeep }
+    ensures valid { depth value.now ≤ 254 → Valid value.now }
 {
     let mut out = Buffer::with_capacity(1024);
     if put_value(&mut out, value, 0) {
@@ -42,6 +43,7 @@ fn put_value(out: &mut Buffer, value: &Value, around: usize) -> bool
     ensures room { around ≤ out.new.room }
     ensures fits { result ≡ leb (around + depth value.now) 254 }
     ensures written { result ≡ true → out.new.written ≡ out.old.written ++ render value.now }
+    ensures valid { result ≡ true → Valid value.now }
 {
     match value {
         Value::Null => {
@@ -106,6 +108,7 @@ fn put_items(out: &mut Buffer, items: &[Value], around: usize) -> bool
     ensures room { around ≤ out.new.room }
     ensures fits { result ≡ leb (around + depth_items (items_of items.now)) 254 }
     ensures written { result ≡ true → out.new.written ≡ out.old.written ++ render_items (items_of items.now) }
+    ensures valid { result ≡ true → Valid_items (items_of items.now) }
 {
     let mut left = items;
     'items: while let [first, rest @ ..] = left {
@@ -127,6 +130,7 @@ fn put_members(out: &mut Buffer, members: &[(String, Value)], around: usize) -> 
     ensures room { around ≤ out.new.room }
     ensures fits { result ≡ leb (around + depth_members (members_of members.now)) 254 }
     ensures written { result ≡ true → out.new.written ≡ out.old.written ++ render_members (members_of members.now) }
+    ensures valid { result ≡ true → Valid_members (members_of members.now) }
 {
     let mut left = members;
     'members: while let [(key, value), rest @ ..] = left {

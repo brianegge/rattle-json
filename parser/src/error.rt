@@ -26,10 +26,16 @@ pub enum Problem {
     Trailing,
 }
 
+/// A problem, and where in the text it is. The offset is for people, and nothing is proved of it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Error {
+    pub problem: Problem,
+    pub offset: usize,
+}
+
 /// A problem, and how many bytes were left there.
 #[derive(Clone, Copy)]
 pub(crate) struct Failure {
     pub(crate) problem: Problem,
     pub(crate) left: usize,
 }
-

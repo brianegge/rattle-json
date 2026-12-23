@@ -2,7 +2,8 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌≤◌
 from Rattle.buffer.specs use Buffer
-from Rattle.value.specs use depth_items, depth_members, escape_all, render_items, render_members
+from Rattle.value.specs use
+    Valid_items, Valid_members, depth_items, depth_members, escape_all, render_items, render_members
 from Rattle.value.types use
     Array, Bool as Boolean, Int, Null, Object, Str, Value, Value-Object-pair,
     Value-Object-pair-list, Value-Object-pair-list-back, Value-Object-pair-list-cons,
@@ -53,7 +54,8 @@ put_items = record {
       × (leb (now.around + depth_items (Value-list-back now.left.now)) 254
         ≡ leb (now.around + depth_items (Value-list-back now.args.items.now)) 254)
       × now.around ≤ now.out.old.room
-      × weight_items (Value-list-back now.left.now) ≤ weight_items (Value-list-back now.args.items.now);
+      × weight_items (Value-list-back now.left.now) ≤ weight_items (Value-list-back now.args.items.now)
+      × (Valid_items (Value-list-back now.left.now) → Valid_items (Value-list-back now.args.items.now));
   items-measure = λ now. length now.left;
 }
 
@@ -66,7 +68,9 @@ put_members = record {
         ≡ leb (now.around + depth_members (Value-Object-pair-list-back now.args.members.now)) 254)
       × now.around ≤ now.out.old.room
       × weight_members (Value-Object-pair-list-back now.left.now)
-        ≤ weight_members (Value-Object-pair-list-back now.args.members.now);
+        ≤ weight_members (Value-Object-pair-list-back now.args.members.now)
+      × (Valid_members (Value-Object-pair-list-back now.left.now)
+        → Valid_members (Value-Object-pair-list-back now.args.members.now));
   members-measure = λ now. length now.left;
 }
 

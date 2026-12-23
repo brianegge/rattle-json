@@ -6,7 +6,8 @@ pub mod Strings
 pub mod Values
 from Rattle.core.specs.Lemmas.Auto use auto
 pub from Rattle.parser.crate.proofs.Lists use
-    value-read_items-items-preserved, value-read_items-returns-then-rest-eq93-clause-complete,
+    parse-returns-clause-complete, value-read_items-items-preserved,
+    value-read_items-returns-then-rest-eq93-clause-complete,
     value-read_items-returns-then-rest-eq93-clause-sound,
     value-read_items-returns-then-skip_space-eq93-clause-complete,
     value-read_items-returns-then-skip_space-eq93-clause-sound,

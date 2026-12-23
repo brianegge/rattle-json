@@ -8,4 +8,24 @@ mod number;
 mod string;
 mod value;
 
-pub use error::Problem;
+pub use error::{Error, Problem};
+use ::value::Value;
+
+ghost { from Rattle.value.specs use Valid, depth, render };
+ghost { from Rattle.value.specs.Grammar use Spaced };
+ghost { from Rattle.value.types use Value };
+
+/// Arrays and objects nest at most this deep.
+pub const MAX_DEPTH: usize = 254;
+
+/// Reads one value, with nothing but space around it.
+pub fn parse(text: &[u8]) -> Result<Value, Error>
+    ensures sound { (v : Value) → result ≡ Ok v → Spaced text.now v × depth v ≤ 254 }
+    ensures complete { (v : Value) → Valid v → depth v ≤ 254 → text.now ≡ render v → result ≡ Ok v }
+{
+    match value::read_spaced(text, MAX_DEPTH) {
+        Ok((value, [])) => Ok(value),
+        Ok((_, rest)) => Err(Error { problem: Problem::Trailing, offset: text.len().saturating_sub(rest.len()) }),
+        Err(failure) => Err(Error { problem: failure.problem, offset: text.len().saturating_sub(failure.left) }),
+    }
+}

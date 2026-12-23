@@ -15,6 +15,7 @@ from Rattle.value.specs.Grammar use
     last_member, more_items, more_members, object
 from Rattle.value.types use
     Array, Object, Value, Value-Object-pair-list-back, Value-list-back
+from RattleGenerated.Prelude use Ok
 from native.List use drop, length
 from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
@@ -308,3 +309,18 @@ value-read_members-members-preserved known =
               (others, more-left, all-is ∙ ap (known.members.members ++◌) (more-is ∙ ap (λ i. i ∷ others) (sym member-is)) ∙ sym (pushed others),
                 valid, deep, ap (drop 1) (sym comma ∙ rest-is ∙ tail-is))
         ])
+
+-- ---- The whole text
+
+pub parse-returns-clause-complete {𝓁} : needs.parse-returns-clause-complete-goal {𝓁}
+parse-returns-clause-complete known v valid deep is =
+    let gives = known.read_spaced.ensures.complete v [] valid deep (is ∙ sym (append-nil (render v))) _ in
+    elim known.match-read_spaced.branch [
+      | inl way ↦
+          let (v-is, rest-is) = if_gives way.in-Ok.is gives in
+          elim way.if-len-ge1.branch [
+            | inl more ↦ absurd (omega only (ap length rest-is, more.if-len-ge1.is))
+            | inr end ↦ way.value-2-is ∙ end.value-2-is ∙ ap Ok v-is
+          ]
+      | inr way ↦ absurd (impossible way.in-Err.is gives)
+    ]
