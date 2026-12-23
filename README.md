@@ -1,5 +1,7 @@
 # rattle-json
 
+[![Proofs](https://github.com/brianegge/rattle-json/actions/workflows/proofs.yml/badge.svg)](https://github.com/brianegge/rattle-json/actions/workflows/proofs.yml)
+
 A small verified JSON reader and writer in [Rattle](https://github.com/anthropics/rattle), inspired by
 the bugs that orjson had in December 2026: writes past a buffer whose room was miscounted, and a key
 cache that trusted a hash. It is a proof of concept, not a replacement for orjson. It has no
@@ -143,12 +145,17 @@ is weak evidence, since a harmless change to code with a hand-written proof is r
 
 It needs x86-64 Linux with AVX2, Bazelisk installed as `bazel`, and Rattle built from source beside this folder.
 Rattle's authors say that takes four to six hours and 32 GiB of memory. Follow
-[their instructions](https://github.com/anthropics/rattle/blob/main/rattle/README.md#building-from-source). We only tried commit `3237c14`, of 2026-12-17:
+[their instructions](https://github.com/anthropics/rattle/blob/main/rattle/README.md#building-from-source).
+We only tried commit `3237c14`, of 2026-12-17:
 
 ```
 git clone https://github.com/anthropics/rattle.git ../rattle
 git -C ../rattle checkout 3237c1496bb7566637d2bacf51c67d8c984d4e56
 ```
+
+To skip that, [take the compiler that we built](https://github.com/brianegge/rattle-json/releases/tag/rattle-3237c14)
+from the same commit, and unpack it as `../rattle/rattle/build`. You then trust our copy as well as Rattle.
+It isn't a release by Rattle's authors.
 
 Then:
 
@@ -157,6 +164,9 @@ bazel build //...          # proves everything; this is the verdict
 bazel test //tests/...
 python3 tests/compare.py   # needs the build; takes an optional seed
 ```
+
+GitHub runs these three on each push, and the extension's own test, in [`proofs.yml`](.github/workflows/proofs.yml).
+It takes the compiler that we built, so a green badge means that our copy of Rattle accepted the proofs.
 
 `./dev.sh CRATE` and `./goals.py CRATE` recheck one crate quickly while editing. They give no verdict.
 `./names.py CRATE` updates the imports of a crate's `proofs/Lib.antt`.
