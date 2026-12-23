@@ -1,0 +1,128 @@
+//! Runs the writer. A proof says nothing of the stack or the heap, so these show that it gets anywhere.
+
+#![dialect(Rust)]
+
+#[cfg(test)]
+use value::Value;
+#[cfg(test)]
+use writer::{Error, write};
+
+#[cfg(test)]
+fn check(value: &Value, expected: &str) {
+    match write(value) {
+        Ok(bytes) => assert!(bytes.as_slice() == expected.as_bytes()),
+        Err(_) => panic!("too deep"),
+    }
+}
+
+/// Arrays, or arrays and objects in turn, around `inner`.
+#[cfg(test)]
+fn nested(depth: usize, mixed: bool, inner: Value) -> Value {
+    let mut value = inner;
+    for i in 0..depth {
+        value = if mixed && i % 2 == 1 {
+            Value::Object(vec![(String::from("k"), value)])
+        } else {
+            Value::Array(vec![value])
+        };
+    }
+    value
+}
+
+#[cfg(test)]
+fn nested_text(depth: usize, mixed: bool, inner: &str) -> String {
+    let mut front = String::new();
+    let mut back = String::new();
+    for i in (0..depth).rev() {
+        front.push_str(if mixed && i % 2 == 1 { "{\"k\":" } else { "[" });
+    }
+    for i in 0..depth {
+        back.push_str(if mixed && i % 2 == 1 { "}" } else { "]" });
+    }
+    front.push_str(inner);
+    front.push_str(&back);
+    front
+}
+
+#[test]
+fn scalars() {
+    check(&Value::Null, "null");
+    check(&Value::Bool(true), "true");
+    check(&Value::Bool(false), "false");
+    check(&Value::Int(0), "0");
+    check(&Value::Int(-1), "-1");
+    check(&Value::Int(i64::MAX), "9223372036854775807");
+    check(&Value::Int(i64::MIN), "-9223372036854775808");
+    check(&Value::Array(Vec::new()), "[]");
+    check(&Value::Object(Vec::new()), "{}");
+}
+
+#[test]
+fn strings() {
+    check(&Value::Str(String::from("a\"\\\u{8}\t\n\u{c}\r\u{0}\u{1f}\u{7f}é😀/")), "\"a\\\"\\\\\\b\\t\\n\\f\\r\\u0000\\u001f\u{7f}é😀/\"");
+}
+
+#[test]
+fn keeps_order_and_duplicates() {
+    let members = vec![
+        (String::from("b"), Value::Int(1)),
+        (String::from("a"), Value::Null),
+        (String::from("b"), Value::Bool(true)),
+    ];
+    check(&Value::Object(members), "{\"b\":1,\"a\":null,\"b\":true}");
+}
+
+#[test]
+fn every_depth() {
+    for depth in 0..255 {
+        for mixed in [false, true] {
+            check(&nested(depth, mixed, Value::Int(-7)), &nested_text(depth, mixed, "-7"));
+        }
+    }
+}
+
+#[test]
+fn too_deep() {
+    for mixed in [false, true] {
+        assert!(matches!(write(&nested(255, mixed, Value::Null)), Err(Error::TooDeep)));
+        assert!(matches!(write(&nested(400, mixed, Value::Null)), Err(Error::TooDeep)));
+        // An empty array inside 254 others is one too many.
+        assert!(matches!(write(&nested(254, mixed, Value::Array(Vec::new()))), Err(Error::TooDeep)));
+    }
+}
+
+/// Outputs of exactly 2^n - 3 to 2^n + 3 bytes, where the buffer has to grow, inside brackets.
+#[test]
+fn around_powers_of_two() {
+    for power in [1024usize, 2048, 4096, 8192] {
+        for size in power - 3..power + 4 {
+            for depth in [0usize, 1, 7, 254] {
+                let text = "x".repeat(size - 2 * depth - 2);
+                let mut quoted = String::from("\"");
+                quoted.push_str(&text);
+                quoted.push_str("\"");
+                check(&nested(depth, false, Value::Str(text)), &nested_text(depth, false, &quoted));
+            }
+        }
+    }
+}
+
+/// A list of strings and then integers, up to all that need six bytes for each byte.
+#[test]
+fn strings_then_integers() {
+    for count in 0..60 {
+        let mut items = Vec::new();
+        let mut text = String::from("[");
+        for _ in 0..count {
+            items.push(Value::Str(String::from("\u{1}\u{2}\u{3}")));
+            text.push_str("\"\\u0001\\u0002\\u0003\",");
+        }
+        for _ in 0..count {
+            items.push(Value::Int(i64::MIN));
+            text.push_str("-9223372036854775808,");
+        }
+        items.push(Value::Null);
+        text.push_str("null]");
+        check(&Value::Array(items), &text);
+    }
+}
