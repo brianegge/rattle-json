@@ -50,11 +50,12 @@ text. It accepts RFC 8259's whitespace and escapes, and reads `-0` as `0`.
 | Each unchecked write has room, and room is always kept for every open bracket | `push_unchecked` in `buffer/src/lib.rt`, and the `room` clauses in `writer/src/lib.rt` |
 | `write` gives exactly `render value`, or `TooDeep` only if the depth is over 254, or `NotFinite` only if it holds a NaN or an infinity | `write` in `writer/src/lib.rt` |
 | Writing and then parsing gives back the same value, up to depth 254. Every finite float comes back bit for bit, `-0.0` too | `round_trip` in `roundtrip/src/lib.rt` |
-| Parsing `render v` gives exactly `v` | `complete` in `parser/src/lib.rt` |
+| If a text is JSON for `v`, with any spacing and escapes, parsing it gives exactly `v`. This holds up to depth 254 and for every `v` that a program can hold | `accepts` in `parser/src/lib.rt` |
+| Parsing `render v` gives exactly `v` | `complete` in `parser/src/lib.rt`, which follows from `accepts` |
 | If parsing any bytes gives `v`, those bytes are JSON for `v` | `sound` in `parser/src/lib.rt` |
 | A number that is accepted as a float gives the float nearest to it, and at a tie the even one | `Real` in `floats/specs/Lib.antt`, through `sound` |
 | Writing and parsing terminate and never panic, on any input | `#![total]` in both |
-| The program never panics. If it exits with 0, the input was JSON for some value and the output is its compact text. It never refuses the compact text of a value within the limit | `main` in `json/src/main.rt` |
+| The program never panics. If it exits with 0, the input was JSON for some value and the output is its compact text. If it exits with 2, the input was not JSON for any value within the limits | `main` in `json/src/main.rt` |
 | Building a value piece by piece, or taking one apart, gives exactly the pieces asked for | `bridge/src/lib.rt` |
 | The key cache returns the key that was asked for, for any hash function that returns at all | `key` in `cache/src/lib.rt` |
 
@@ -74,7 +75,7 @@ The specs are what you trust. The files in `proofs/` need no review.
 | `buffer/specs/Lib.antt` | 9 | A buffer's bytes and room |
 | `bridge/specs/Lib.antt` | 67 | What is directly inside a value |
 
-Also read the `requires` and `ensures` in the table above. `parser/specs/Lib.antt` (85 lines) only serves
+Also read the `requires` and `ensures` in the table above. `parser/specs/Lib.antt` (89 lines) only serves
 the parser's inner functions.
 
 The float specs rest on definitions in Rattle's library, which you trust too: `digits_of` (the fewest digits)
@@ -85,9 +86,7 @@ by testing: about 1 random float in 5,000 differed.
 
 ## What is only tested
 
-- **All valid JSON in the data model is accepted.** The proof covers compact text. For other spacing and
-  escapes, it says only that a successful answer is right, not that there is one.
-- The error message and its byte offset.
+- The error message and its byte offset. The proofs say when a text is refused, not what the message says.
 - That nothing runs out of stack at 254 levels.
 - Speed: see `safety/README.md`. The cache clones its keys, so it shows the proof, not a gain.
 
@@ -109,8 +108,9 @@ Each branch puts one bug back, and then `bazel build` fails. `demos/` has the ch
 
 They follow the published descriptions of orjson's bugs, not its code.
 
-`demos/planted.py` does the same for floats: it plants nine bugs in turn, such as a digit left out, a tie
-rounded the wrong way, `-0.0` without its sign and `1e400` read as infinity, and the build refuses each. A refusal alone
+`demos/planted.py` plants twelve more bugs in turn, and the build refuses each. Nine are on floats, such as a digit left
+out, a tie rounded the wrong way, `-0.0` without its sign and `1e400` read as infinity. Three make the parser refuse good JSON, such
+as `\/`; before `accepts` was proved, the build let those three through. A refusal alone
 is weak evidence, since a harmless change to code with a hand-written proof is refused too until the proof is adapted.
 
 ## Build and test

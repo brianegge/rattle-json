@@ -1,4 +1,4 @@
-"""Plants one bug on floats at a time, and checks that `bazel build` refuses each. Usage: demos/planted.py
+"""Plants one bug at a time, on floats or in what the parser accepts, and checks that `bazel build` refuses each. Usage: demos/planted.py
 
 It changes files in this checkout and restores them, so it refuses to start on one with changes.
 """
@@ -10,6 +10,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).parent.parent
 FLOAT, NUMBER, BRIDGE = "writer/src/float.rt", "parser/src/number.rt", "bridge/src/lib.rt"
+STRING = "parser/src/string.rt"
 BUGS = [
     ("the last digit is left out", FLOAT, "put_last(out, n, count - 1);", "put_last(out, n / 10, count - 2);"),
     ("a tie keeps the odd digit", FLOAT, "        n - 1\n", "        n\n"),
@@ -21,6 +22,13 @@ BUGS = [
     ("1. is accepted", NUMBER, "'.', digits @ ..] = text else {\n        return Some(text);\n    };\n    let left = skip_digits(digits);\n    if left.len() == digits.len() { None } else { Some(left) }",
      "'.', digits @ ..] = text else {\n        return Some(text);\n    };\n    Some(skip_digits(digits))"),
     ("NaN reaches the writer", BRIDGE, "if value.is_finite() { Value::Float(value) } else { Value::Null }", "Value::Float(value)"),
+    # Good JSON is refused. The proofs caught none of these while they covered only compact text.
+    ("\\uFFFF is refused", STRING, "    if unit < 0xD800 || 0xE000 <= unit {\n",
+     "    if unit == 0xFFFF {\n        return Err(lone);\n    }\n    if unit < 0xD800 || 0xE000 <= unit {\n"),
+    ("\\uDBFF\\uDFFF is refused", STRING, "    push_char(out, c);\n    Ok(rest)\n",
+     "    if low == 0xDFFF {\n        return Err(lone);\n    }\n    push_char(out, c);\n    Ok(rest)\n"),
+    ("\\/ is refused", STRING, "    let meaning = match *letter {",
+     "    if *letter == b'/' {\n        return Err(Failure { problem: Problem::BadEscape, left: text.len() });\n    }\n    let meaning = match *letter {"),
 ]
 
 
