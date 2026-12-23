@@ -1,0 +1,35 @@
+//! Why a text was refused.
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Problem {
+    /// The text ended too early.
+    End,
+    /// This byte can't stand here.
+    Unexpected,
+    /// The number has a fraction or an exponent.
+    NotAnInteger,
+    /// The integer doesn't fit an `i64`.
+    OutOfRange,
+    /// The integer has a needless zero in front.
+    LeadingZero,
+    /// Arrays and objects nest deeper than `MAX_DEPTH`.
+    TooDeep,
+    /// A backslash is followed by something else than an escape.
+    BadEscape,
+    /// A `\u` escape is half a surrogate pair.
+    LoneSurrogate,
+    /// A string has an unescaped control character.
+    ControlCharacter,
+    /// A string isn't UTF-8.
+    NotUtf8,
+    /// Something follows the value.
+    Trailing,
+}
+
+/// A problem, and how many bytes were left there.
+#[derive(Clone, Copy)]
+pub(crate) struct Failure {
+    pub(crate) problem: Problem,
+    pub(crate) left: usize,
+}
+

@@ -1,0 +1,14 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Strings
+from Rattle.core.specs.Lemmas.Auto use auto
+pub from Rattle.parser.crate.proofs.Strings use
+    string-read_escape-returns-clause-sound, string-read_escape-returns-in_117-clause-complete,
+    string-read_hex4-returns-clause-complete, string-read_hex4-returns-in-Some-clause-complete,
+    string-read_hex4-returns-in-Some-clause-sound, string-read_unicode-returns-clause-sound, string-read_string-chars-preserved, string-read_string-returns-in-Err-clause-complete,
+    string-read_string-returns-in_34-clause-complete, string-read_string-returns-in_34-clause-sound,
+    string-read_string-returns-then-c-lt32-clause-complete,
+    string-read_unicode-returns-then-unit-clause-sound
+from std.List use append-nil, append_assoc
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)

@@ -1,0 +1,45 @@
+-- The vocabulary of the parser's contracts. The top one needs only `value`'s specs.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+pub from Rattle.core.specs.Text.Utf8 use encode
+from Rattle.value.specs use escape_all
+from Rattle.value.specs.Grammar use Char, Chars, HexDigit, Space
+from RattleGenerated.Prelude use Err, Ok, Result
+from native.List use length
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ◌≡◌
+
+mod _ {A E : Type 0} where
+  -- If it succeeds, this holds of what it gives.
+  abbrev pub IfOk : Result A E → (A → Type 0) → Type 0
+  IfOk (Ok it) Holds = Holds it
+  IfOk (Err _) _ = Unit {0}
+
+  -- It succeeds, and this holds of what it gives.
+  abbrev pub Gives : Result A E → (A → Type 0) → Type 0
+  Gives (Ok it) Holds = Holds it
+  Gives (Err _) _ = ⊥
+
+-- `rest` is what follows some text of which `Holds`.
+abbrev pub After : (text rest : List ℕ) → (List ℕ → Type 0) → Type 0
+After text rest Holds = (used : List ℕ) × (text ≡ used ++ rest) × Holds used
+
+abbrev pub IsSpace : ℕ → Type 0
+IsSpace c = (c ≡ 32) ⊎ (c ≡ 9) ⊎ (c ≡ 10) ⊎ (c ≡ 13)
+
+abbrev pub StartsWithNoSpace : List ℕ → Type 0
+StartsWithNoSpace [] = Unit {0}
+StartsWithNoSpace (c ∷ _) = c ≢ 32 × c ≢ 9 × c ≢ 10 × c ≢ 13
+
+-- No integer goes on here: no digit, point or exponent.
+abbrev pub Stops : List ℕ → Type 0
+Stops [] = Unit {0}
+Stops (c ∷ _) = ((c < 48) ⊎ (57 < c)) × c ≢ 46 × c ≢ 69 × c ≢ 101
+
+abbrev pub Hex4 : List ℕ → ℕ → Type 0
+Hex4 text n =
+    (a b c d i j k l : ℕ) × (text ≡ [ a, b, c, d ])
+    × HexDigit a i × HexDigit b j × HexDigit c k × HexDigit d l
+    × (n ≡ ((i * 16 + j) * 16 + k) * 16 + l)
+

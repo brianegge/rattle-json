@@ -1,0 +1,149 @@
+//! Strings and their escapes.
+
+use crate::error::{Failure, Problem};
+
+ghost { from Rattle.core.specs.Text.Utf8 use IsUtf8 };
+ghost { from Rattle.value.specs use escape, escape_all };
+ghost { from Rattle.value.specs.Grammar use Char, Chars, HexDigit };
+
+/// Reads what follows a string's first quote, up to and with its last.
+pub(crate) fn read_string(text: &[u8]) -> Result<(String, &[u8]), Failure>
+    ensures sound {
+        specs.IfOk result λ it. specs.After text.now it.1.now λ used.
+          (inner : List ℕ) × (used ≡ inner ++ [ 34 ]) × Chars inner it.0
+    }
+    ensures complete {
+        (s rest : List ℕ) → IsUtf8 s → text.now ≡ escape_all s ++ [ 34 ] ++ rest
+        → specs.Gives result λ it. (it.0 ≡ s) × (it.1.now ≡ rest)
+    }
+{
+    let mut out: Vec<u8> = Vec::new();
+    let mut left = text;
+    'chars: loop {
+        match left {
+            [b'"', rest @ ..] => {
+                return match String::from_utf8(out) {
+                    Ok(string) => Ok((string, rest)),
+                    Err(_) => Err(Failure { problem: Problem::NotUtf8, left: left.len() }),
+                };
+            }
+            [b'\\', rest @ ..] => match read_escape(rest, &mut out) {
+                Ok(rest) => left = rest,
+                Err(failure) => return Err(failure),
+            },
+            [c, rest @ ..] => {
+                if *c < 32 {
+                    return Err(Failure { problem: Problem::ControlCharacter, left: left.len() });
+                }
+                out.push(*c);
+                left = rest;
+            }
+            [] => return Err(Failure { problem: Problem::End, left: 0 }),
+        }
+    }
+}
+
+/// Reads what follows a backslash, and adds what it stands for.
+fn read_escape<'a>(text: &'a [u8], out: &mut Vec<u8>) -> Result<&'a [u8], Failure>
+    ensures sound {
+        specs.IfOk result λ it. specs.After text.now it.now λ used.
+          (meaning : List ℕ) × (out.new ≡ out.old ++ meaning) × Char (92 ∷ used) meaning
+    }
+    ensures complete {
+        (c : ℕ) (rest : List ℕ) → 92 ∷ text.now ≡ escape c ++ rest → c < 32 ⊎ c ≡ 34 ⊎ c ≡ 92
+        → specs.Gives result λ it. (it.now ≡ rest) × (out.new ≡ out.old ++ [ c ])
+    }
+{
+    let [letter, rest @ ..] = text else {
+        return Err(Failure { problem: Problem::End, left: 0 });
+    };
+    let meaning = match *letter {
+        b'"' => b'"',
+        b'\\' => b'\\',
+        b'/' => b'/',
+        b'b' => 8,
+        b'f' => 12,
+        b'n' => 10,
+        b'r' => 13,
+        b't' => 9,
+        b'u' => return read_unicode(rest, out),
+        _ => return Err(Failure { problem: Problem::BadEscape, left: text.len() }),
+    };
+    out.push(meaning);
+    Ok(rest)
+}
+
+/// Reads what follows `\u`. Two escapes in a row may stand for one character.
+fn read_unicode<'a>(text: &'a [u8], out: &mut Vec<u8>) -> Result<&'a [u8], Failure>
+    ensures sound {
+        specs.IfOk result λ it. specs.After text.now it.now λ used.
+          (meaning : List ℕ) × (out.new ≡ out.old ++ meaning) × Char (92 ∷ 117 ∷ used) meaning
+    }
+    ensures complete {
+        (digits rest : List ℕ) (c : ℕ) → specs.Hex4 digits c → c < 128 → text.now ≡ digits ++ rest
+        → specs.Gives result λ it. (it.now ≡ rest) × (out.new ≡ out.old ++ [ c ])
+    }
+{
+    let (unit, rest) = match read_hex4(text) {
+        Ok(it) => it,
+        Err(failure) => return Err(failure),
+    };
+    let lone = Failure { problem: Problem::LoneSurrogate, left: text.len() };
+    if unit < 0xD800 || 0xE000 <= unit {
+        let Some(c) = char::from_u32(unit) else { return Err(lone) };
+        push_char(out, c);
+        return Ok(rest);
+    }
+    if 0xDC00 <= unit {
+        return Err(lone);
+    }
+    let [b'\\', b'u', second @ ..] = rest else { return Err(lone) };
+    let (low, rest) = match read_hex4(second) {
+        Ok(it) => it,
+        Err(failure) => return Err(failure),
+    };
+    if low < 0xDC00 || 0xE000 <= low {
+        return Err(lone);
+    }
+    let Some(c) = char::from_u32(0x1_0000 + (unit - 0xD800) * 0x400 + (low - 0xDC00)) else {
+        return Err(lone)
+    };
+    push_char(out, c);
+    Ok(rest)
+}
+
+fn push_char(out: &mut Vec<u8>, c: char)
+    ensures { out.new ≡ out.old ++ specs.encode c }
+{
+    let mut room = [0; 4];
+    out.extend_from_slice(c.encode_utf8(&mut room).as_bytes());
+}
+
+fn read_hex4(text: &[u8]) -> Result<(u32, &[u8]), Failure>
+    ensures sound { specs.IfOk result λ it. specs.After text.now it.1.now λ used. specs.Hex4 used it.0 }
+    ensures small { specs.IfOk result λ it. it.0 < 0x1_0000 }
+    ensures complete {
+        (digits rest : List ℕ) (n : ℕ) → specs.Hex4 digits n → text.now ≡ digits ++ rest
+        → specs.Gives result λ it. (it.0 ≡ n) × (it.1.now ≡ rest)
+    }
+{
+    let [a, b, c, d, rest @ ..] = text else {
+        return Err(Failure { problem: Problem::End, left: 0 });
+    };
+    if let (Some(a), Some(b), Some(c), Some(d)) = (hex(*a), hex(*b), hex(*c), hex(*d)) {
+        return Ok((((a * 16 + b) * 16 + c) * 16 + d, rest));
+    }
+    Err(Failure { problem: Problem::BadEscape, left: text.len() })
+}
+
+fn hex(c: u8) -> Option<u32>
+    ensures digit { (n : ℕ) → result ≡ Some n ↔ HexDigit c n }
+    ensures small { (n : ℕ) → result ≡ Some n → n < 16 }
+{
+    match c {
+        b'0'..=b'9' => Some((c - b'0') as u32),
+        b'A'..=b'F' => Some((c - b'A') as u32 + 10),
+        b'a'..=b'f' => Some((c - b'a') as u32 + 10),
+        _ => None,
+    }
+}

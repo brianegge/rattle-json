@@ -1,0 +1,9 @@
+//! Reads JSON whose numbers are integers.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod error;
+mod string;
+
+pub use error::Problem;

@@ -1,0 +1,21 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Text.Utf8 use IsUtf8
+from Rattle.parser.crate.given use string-read_string-given
+from Rattle.parser.specs use After
+from Rattle.value.specs use escape_all
+from Rattle.value.specs.Grammar use Chars
+from native.List use length
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+abbrev pub string-read_string {𝓁} : string-read_string-given {𝓁, _}
+string-read_string = record {
+  chars = λ now.
+      After now.args.text.now now.left.now
+        (λ used. (inner meaning : List ℕ) → Chars inner meaning → Chars (used ++ inner) (now.out ++ meaning))
+      × ((s rest : List ℕ) → now.args.text.now ≡ escape_all s ++ [ 34 ] ++ rest
+        → (more : List ℕ) × (s ≡ now.out ++ more) × (now.left.now ≡ escape_all more ++ [ 34 ] ++ rest));
+  chars-measure = λ now. length now.left;
+}
