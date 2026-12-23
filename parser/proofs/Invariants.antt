@@ -1,8 +1,9 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Numbers.Decimal use AreDigits
 from Rattle.core.specs.Text.Utf8 use IsUtf8
-from Rattle.parser.crate.given use string-read_string-given
+from Rattle.parser.crate.given use number-skip_digits-given, string-read_string-given
 from Rattle.parser.specs use After
 from Rattle.value.specs use escape_all
 from Rattle.value.specs.Grammar use Chars
@@ -18,4 +19,12 @@ string-read_string = record {
       × ((s rest : List ℕ) → now.args.text.now ≡ escape_all s ++ [ 34 ] ++ rest
         → (more : List ℕ) × (s ≡ now.out ++ more) × (now.left.now ≡ escape_all more ++ [ 34 ] ++ rest));
   chars-measure = λ now. length now.left;
+}
+
+abbrev pub number-skip_digits {𝓁} : number-skip_digits-given {𝓁, _}
+number-skip_digits = record {
+  digits = λ now.
+      After now.args.text.now now.left.now
+        (λ used. (more : List ℕ) → AreDigits more → AreDigits (used ++ more));
+  digits-measure = λ now. length now.left;
 }

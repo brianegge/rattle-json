@@ -1,0 +1,64 @@
+//! Integers. A number with a fraction or an exponent is refused.
+
+use crate::error::{Failure, Problem};
+
+ghost { from Rattle.core.specs.Numbers.Decimal use AreDigits, of_integer };
+ghost { from Rattle.value.specs.Grammar use Integer };
+ghost { from RattleIntegers.Integer use ◌≤ℤ◌, negsuc, pos };
+
+/// Reads the integer that `text` starts with.
+pub(crate) fn read_int(text: &[u8]) -> Result<(i64, &[u8]), Failure>
+    ensures sound {
+        specs.IfOk result λ it. specs.After text.now it.1.now λ used. Integer used it.0
+    }
+    ensures complete {
+        (n : ℤ) (rest : List ℕ) → negsuc (2 ^ 63 - 1) ≤ℤ n → n ≤ℤ pos (2 ^ 63 - 1)
+        → text.now ≡ of_integer n ++ rest → specs.Ends rest
+        → specs.Gives result λ it. (it.0 ≡ n) × (it.1.now ≡ rest)
+    }
+{
+    let digits = skip_minus(text);
+    let left = skip_digits(digits);
+    match digits {
+        [] => return Err(Failure { problem: Problem::End, left: 0 }),
+        [c, ..] => {
+            if digits.len() == left.len() {
+                return Err(Failure { problem: Problem::Unexpected, left: left.len() });
+            }
+            if *c == b'0' && digits.len() - left.len() > 1 {
+                return Err(Failure { problem: Problem::LeadingZero, left: digits.len() });
+            }
+        }
+    }
+    if let [b'.' | b'e' | b'E', ..] = left {
+        return Err(Failure { problem: Problem::NotAnInteger, left: left.len() });
+    }
+    let bad = Failure { problem: Problem::OutOfRange, left: text.len() };
+    let Ok(used) = core::str::from_utf8(&text[..text.len() - left.len()]) else {
+        return Err(bad);
+    };
+    match used.parse::<i64>() {
+        Ok(n) => Ok((n, left)),
+        Err(_) => Err(bad),
+    }
+}
+
+fn skip_minus(text: &[u8]) -> &[u8]
+    ensures { specs.Unsigned text.now result.now }
+{
+    match text {
+        [b'-', rest @ ..] => rest,
+        _ => text,
+    }
+}
+
+fn skip_digits(text: &[u8]) -> &[u8]
+    ensures used { specs.After text.now result.now AreDigits }
+    ensures stops { specs.NoDigit result.now }
+{
+    let mut left = text;
+    'digits: while let [b'0'..=b'9', rest @ ..] = left {
+        left = rest;
+    }
+    left
+}

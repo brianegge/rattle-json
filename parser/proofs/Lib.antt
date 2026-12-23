@@ -1,7 +1,17 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Numbers
 pub mod Strings
 from Rattle.core.specs.Lemmas.Auto use auto
+pub from Rattle.parser.crate.proofs.Numbers use
+    number-read_int-returns-clause-complete, number-read_int-returns-clause-sound,
+    number-read_int-returns-then-len-len-clause-complete,
+    number-read_int-returns-then-len-gt1-clause-complete,
+    number-read_int-returns-else-len-ge1-clause-complete,
+    number-read_int-returns-then-left-eq69-clause-complete,
+    number-read_int-returns-else-from_utf8-clause-complete,
+    number-skip_digits-digits-preserved,
+    number-skip_digits-returns-clause-used
 pub from Rattle.parser.crate.proofs.Strings use
     string-read_escape-returns-clause-sound, string-read_escape-returns-in_117-clause-complete,
     string-read_hex4-returns-clause-complete, string-read_hex4-returns-in-Some-clause-complete,

@@ -1,0 +1,262 @@
+-- The digits that `read_int` finds are the ones that `of_integer` wrote.
+from RattleGenerated.Prelude use ThisTarget
+mod Numbers ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral, last_digit, reads_integer
+from Rattle.core.specs.Lemmas.Text.Characters use utf8_of_ascii
+from Rattle.core.specs.Numbers.Decimal use
+    AreDigits, IsNumeral, ReadsAsInteger, digit, of_integer, of_natural, value_after
+from Rattle.core.specs.Text.Str use IsAscii
+from Rattle.core.specs.Text.Utf8 use IsUtf8
+from RattleGenerated.Prelude use Err, Ok, Result
+use Rattle.parser.crate.needs as needs
+from Rattle.parser.crate.proofs.Strings use impossible, so_gives, so_ok, unless_ok
+from Rattle.parser.specs use Ends, NoDigit, Unsigned
+from Rattle.value.specs.Grammar use Integer
+from RattleIntegers.Integer use negsuc, pos, ℤ, ◌+ℤ◌, ◌≤ℤ◌
+from native.Bool use ltb
+from native.List use drop, length, length-append, take
+from std.Bool use cond
+from std.List use List, [], append_cancel_right, append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub append_digits : (one two : List ℕ) → AreDigits one → AreDigits two → AreDigits (one ++ two)
+append_digits [] _ _ two-are = two-are
+append_digits (c ∷ rest) two (is, are) two-are = (is, append_digits rest two are two-are)
+
+-- Two ways to split off all the digits in front are the same.
+one_split : (one two rest left : List ℕ) → AreDigits one → AreDigits two → NoDigit rest → NoDigit left
+    → one ++ rest ≡ two ++ left → (one ≡ two) × (rest ≡ left)
+one_split [] [] _ _ _ _ _ _ is = (refl, is)
+one_split [] (c ∷ two) (d ∷ rest) left _ (digit-is, _) none-1 _ is = absurd grind
+one_split [] (c ∷ two) [] left _ _ _ _ is = absurd grind
+one_split (c ∷ one) [] rest (d ∷ left) (digit-is, _) _ _ none-2 is = absurd grind
+one_split (c ∷ one) [] rest [] _ _ _ _ is = absurd grind
+one_split (c ∷ one) (d ∷ two) rest left (_, are-1) (_, are-2) none-1 none-2 is =
+    let later = one_split one two rest left are-1 are-2 none-1 none-2 grind in
+    (grind, later.1)
+
+ends_no_digit : (rest : List ℕ) → Ends rest → NoDigit rest
+ends_no_digit [] _ = _
+ends_no_digit (c ∷ _) ends = omega
+
+no_minus : (one rest more : List ℕ) → one ≢ [] → AreDigits one → one ++ rest ≢ 45 ∷ more
+no_minus [] _ _ some _ _ = some refl
+no_minus (c ∷ _) _ _ _ (digit-is, _) is = absurd grind
+
+shorter : (n rest-digit : ℕ) (rest front : List ℕ) → of_natural (n / 10) ≡ front → 10 ≤ n
+    → 48 ∷ rest ≡ front ++ [ rest-digit ]
+    → ((more : List ℕ) → of_natural (n / 10) ≡ 48 ∷ more → more ≡ []) → ⊥
+shorter n last rest [] front-is large whole only = (is_numeral (n / 10)).0 front-is
+shorter n last rest (c ∷ front) front-is large whole only =
+    let c-is : c ≡ 48 = grind in
+    let none-left = only front (front-is ∙ ap (λ d. d ∷ front) c-is) in
+    let value : value_after 0 (of_natural (n / 10)) ≡ 0 = grind in
+    omega only (value, (is_numeral (n / 10)).2, large)
+
+only_zero : (fuel n : ℕ) → n ≤ fuel → (rest : List ℕ) → of_natural n ≡ 48 ∷ rest → rest ≡ []
+only_zero zero n fits rest is = grind (last_digit n)
+only_zero (suc fuel) n fits rest is = elim cases [
+  | inl small ↦ grind (last_digit n)
+  | inr large ↦ absurd (shorter n (digit (n % 10)) rest (of_natural (n / 10)) refl large
+        (sym is ∙ grind (last_digit n)) (only_zero fuel (n / 10) omega))
+]
+  where
+    cases : (n < 10) ⊎ (10 ≤ n)
+    cases = omega
+
+-- What `read_int` finds in the text of an integer
+pub found : (n : ℤ) (rest text digits left used : List ℕ) → text ≡ of_integer n ++ rest → Ends rest
+    → Unsigned text digits → digits ≡ used ++ left → AreDigits used → NoDigit left
+    → (m : ℕ) × (used ≡ of_natural m) × (left ≡ rest)
+found (pos m) rest text digits left used is ends (inl minus-is) splits are none-left =
+    absurd (no_minus (of_natural m) rest digits (is_numeral m).0 (is_numeral m).1 (sym is ∙ minus-is))
+found (pos m) rest text digits left used is ends (inr (same, _)) splits are none-left =
+    let (used-is, left-is) = one_split used (of_natural m) left rest are (is_numeral m).1 none-left (ends_no_digit rest ends)
+        (sym splits ∙ sym same ∙ is) in
+    (m, used-is, left-is)
+found (negsuc m) rest text digits left used is ends (inl minus-is) splits are none-left =
+    let (used-is, left-is) = one_split used (of_natural (suc m)) left rest are (is_numeral (suc m)).1 none-left
+        (ends_no_digit rest ends) (sym splits ∙ ap (drop 1) (sym minus-is ∙ is)) in
+    (suc m, used-is, left-is)
+found (negsuc m) rest text digits left used is ends (inr (_, not-minus)) splits are none-left =
+    absurd (not-minus (of_natural (suc m) ++ rest) is)
+
+pub number-skip_digits-digits-preserved {𝓁} : needs.number-skip_digits-digits-preserved-goal {𝓁}
+number-skip_digits-digits-preserved known =
+    let (used, splits, build) = known.digits.invariant in
+    let c = known.element-left.value in
+    (used ++ [ c ], grind (append_assoc used [ c ] known.middle-rest.result.now),
+      λ more are. subst AreDigits (sym (append_assoc used [ c ] more))
+        (build (c ∷ more) ((known.if-left-ge48.is, known.if-left-le57.is), are)))
+
+pub number-skip_digits-returns-clause-used {𝓁} : needs.number-skip_digits-returns-clause-used-goal {𝓁}
+number-skip_digits-returns-clause-used known =
+    let (used, splits, build) = known.digits.invariant in
+    (used, splits, subst AreDigits (append-nil used) (build [] _))
+
+take_front : (one left : List ℕ) → take (length (one ++ left) - length left) (one ++ left) ≡ one
+take_front one left = subst (λ n. take n (one ++ left) ≡ one) (sym count) (front one)
+  where
+    count : length (one ++ left) - length left ≡ length one
+    count = omega only (length-append one left)
+    front : (one : List ℕ) → take (length one) (one ++ left) ≡ one
+    front [] = refl
+    front (c ∷ one) = ap (λ l. c ∷ l) (front one)
+
+-- The part of the text that is handed to `parse`
+cut : (text digits left used part : List ℕ) → Unsigned text digits → digits ≡ used ++ left
+    → part ≡ take (length text - length left) text
+    → (text ≡ part ++ left) × ((part ≡ used) ⊎ (part ≡ 45 ∷ used))
+cut text digits left used part (inl minus-is) splits part-is =
+    let whole : text ≡ (45 ∷ used) ++ left = minus-is ∙ ap (λ l. 45 ∷ l) splits in
+    let same : part ≡ 45 ∷ used = part-is ∙ ap (λ t. take (length t - length left) t) whole ∙ take_front (45 ∷ used) left in
+    (whole ∙ ap (λ l. l ++ left) (sym same), inr same)
+cut text digits left used part (inr (text-is, _)) splits part-is =
+    let whole : text ≡ used ++ left = text-is ∙ splits in
+    let same : part ≡ used = part-is ∙ ap (λ t. take (length t - length left) t) whole ∙ take_front used left in
+    (whole ∙ ap (λ l. l ++ left) (sym same), inl same)
+
+ascii : (used : List ℕ) → AreDigits used → IsAscii used
+ascii [] _ i byte below at = absurd omega
+ascii (c ∷ used) (is, are) zero byte below at = grind
+ascii (c ∷ used) (is, are) (suc i) byte below at = ascii used are i byte omega at
+
+minus_ascii : (used : List ℕ) → AreDigits used → IsAscii (45 ∷ used)
+minus_ascii used are zero byte below at = grind
+minus_ascii used are (suc i) byte below at = ascii used are i byte omega at
+
+part_utf8 : (part used : List ℕ) → AreDigits used → (part ≡ used) ⊎ (part ≡ 45 ∷ used) → IsUtf8 part
+part_utf8 part used are (inl same) = subst IsUtf8 (sym same) (utf8_of_ascii used (ascii used are))
+part_utf8 part used are (inr same) = subst IsUtf8 (sym same) (utf8_of_ascii (45 ∷ used) (minus_ascii used are))
+
+head_is : (c : ℕ) (tail used left : List ℕ) → c ∷ tail ≡ used ++ left → 1 ≤ length used → (front : List ℕ) × (used ≡ c ∷ front)
+head_is c tail [] left _ some = absurd omega
+head_is c tail (d ∷ front) left is _ = (front, grind)
+
+-- What `parse` accepts here is an integer of the grammar.
+as_grammar : (part used : List ℕ) (n : ℤ) → ReadsAsInteger (2 ^ 63 - 1) part n → AreDigits used
+    → (part ≡ used) ⊎ (part ≡ 45 ∷ used) → ((rest : List ℕ) → used ≡ 48 ∷ rest → rest ≡ [])
+    → Integer part n
+as_grammar part used n (size, inl (inl numeral, _, n-is)) are (inl same) no-zero =
+    (used, size, subst (λ t. IsNumeral t size) same numeral, no-zero, inl (same, n-is))
+as_grammar part used n (size, inl (inl (_, minus-are, _), _, _)) are (inr same) no-zero =
+    absurd (grind only (same, minus-are))
+as_grammar part used n (size, inl (inr (rest, plus-is, _), _, _)) are (inl same) no-zero =
+    absurd (grind only (same, plus-is, are))
+as_grammar part used n (size, inl (inr (rest, plus-is, _), _, _)) are (inr same) no-zero = absurd (grind only (same, plus-is))
+as_grammar part used n (size, inr ((rest, minus-is, numeral), _, n-is)) are (inl same) no-zero =
+    absurd (grind only (same, minus-is, are))
+as_grammar part used n (size, inr ((rest, minus-is, numeral), _, n-is)) are (inr same) no-zero =
+    let rest-is : rest ≡ used = ap (drop 1) (sym minus-is ∙ same) in
+    (used, size, subst (λ t. IsNumeral t size) rest-is numeral, no-zero, inr (same, n-is))
+
+short : (rest : List ℕ) → length rest < 1 → rest ≡ []
+short [] _ = refl
+short (_ ∷ _) few = absurd omega
+
+refused : {T E : Type 0} {result : Result T E} {error : E} {P : T → Type 0} {Q : Type 0}
+    → result ≡ Err error → elim result [ Ok text ↦ P text | Err _ ↦ ¬ Q ] → Q → ⊥
+refused {P} {Q} is holds = subst (λ r. elim r [ Ok text ↦ P text | Err _ ↦ ¬ Q ]) is holds
+
+accepted : {T E : Type 0} {result : Result T E} {it : T} {P : T → Type 0} {Q : Type 0}
+    → result ≡ Ok it → elim result [ Ok text ↦ P text | Err _ ↦ Q ] → P it
+accepted {P} {Q} is holds = subst (λ r. elim r [ Ok text ↦ P text | Err _ ↦ Q ]) is holds
+
+some_digits : (used : List ℕ) (m : ℕ) → used ≡ of_natural m → 1 ≤ length used
+some_digits [] m is = absurd ((is_numeral m).0 (sym is))
+some_digits (_ ∷ _) _ _ = omega
+
+pub number-read_int-returns-then-len-len-clause-complete {𝓁} : needs.number-read_int-returns-then-len-len-clause-complete-goal {𝓁}
+number-read_int-returns-then-len-len-clause-complete known n rest low high is ends =
+    let (used, splits, are) = known.skip_digits-left.ensures.used in
+    let (m, used-is, left-is) = found n rest known.args.text.now known.skip_minus-digits.result.now
+        known.skip_digits-left.result.now used is ends known.skip_minus-digits.ensures.value splits are known.skip_digits-left.ensures.stops in
+    let count = ap length splits ∙ length-append used known.skip_digits-left.result.now in
+    let some = some_digits used m used-is in
+    omega only (known.if-len-len.is, known.len.ensures.value, known.len-then-len-ge1.ensures.value, count, some)
+
+pub number-read_int-returns-then-len-gt1-clause-complete {𝓁} : needs.number-read_int-returns-then-len-gt1-clause-complete-goal {𝓁}
+number-read_int-returns-then-len-gt1-clause-complete known n rest low high is ends =
+    let (used, splits, are) = known.skip_digits-left.ensures.used in
+    let (m, used-is, left-is) = found n rest known.args.text.now known.skip_minus-digits.result.now
+        known.skip_digits-left.result.now used is ends known.skip_minus-digits.ensures.value splits are known.skip_digits-left.ensures.stops in
+    let count = ap length splits ∙ length-append used known.skip_digits-left.result.now in
+    let some = some_digits used m used-is in
+    let (front, front-is) = head_is known.element-digits.value _ used _ (sym known.element-digits.starts ∙ splits) some in
+    let none-left = only_zero m m omega front (sym used-is ∙ front-is ∙ ap (λ c. c ∷ front) known.if-c-eq48.is) in
+    omega only (known.if-len-gt1.is, known.len-then-c-eq48.ensures.value, known.len-then-c-eq48-2.ensures.value, count,
+      ap length front-is, ap length none-left)
+
+pub number-read_int-returns-else-len-ge1-clause-complete {𝓁} : needs.number-read_int-returns-else-len-ge1-clause-complete-goal {𝓁}
+number-read_int-returns-else-len-ge1-clause-complete known n rest low high is ends =
+    let (used, splits, are) = known.skip_digits-left.ensures.used in
+    let (m, used-is, left-is) = found n rest known.args.text.now known.skip_minus-digits.result.now
+        known.skip_digits-left.result.now used is ends known.skip_minus-digits.ensures.value splits are known.skip_digits-left.ensures.stops in
+    let count = ap length splits ∙ length-append used known.skip_digits-left.result.now in
+    let some = some_digits used m used-is in
+    omega only (known.if-len-ge1.is, count, some)
+
+pub number-read_int-returns-then-left-eq69-clause-complete {𝓁} : needs.number-read_int-returns-then-left-eq69-clause-complete-goal {𝓁}
+number-read_int-returns-then-left-eq69-clause-complete known n rest low high is ends =
+    let (used, splits, are) = known.skip_digits-left.ensures.used in
+    let (m, used-is, left-is) = found n rest known.args.text.now known.skip_minus-digits.result.now
+        known.skip_digits-left.result.now used is ends known.skip_minus-digits.ensures.value splits are known.skip_digits-left.ensures.stops in
+    let count = ap length splits ∙ length-append used known.skip_digits-left.result.now in
+    let some = some_digits used m used-is in
+    let ends : Ends (known.element-left.value ∷ drop 1 known.skip_digits-left.result.now) =
+        subst Ends (sym left-is ∙ known.element-left.starts) ends in
+    elim known.after-if-left-eq46.branch [
+      | inl way ↦ omega only (way.if-left-eq46.is, ends)
+      | inr (inl way) ↦ omega only (way.if-left-eq101.is, ends)
+      | inr (inr way) ↦ omega only (way.if-left-eq69.is, ends)
+    ]
+
+pub number-read_int-returns-else-from_utf8-clause-complete {𝓁} : needs.number-read_int-returns-else-from_utf8-clause-complete-goal {𝓁}
+number-read_int-returns-else-from_utf8-clause-complete known n rest low high is ends =
+    let (used, splits, are) = known.skip_digits-left.ensures.used in
+    let (m, used-is, left-is) = found n rest known.args.text.now known.skip_minus-digits.result.now
+        known.skip_digits-left.result.now used is ends known.skip_minus-digits.ensures.value splits are known.skip_digits-left.ensures.stops in
+    let count = ap length splits ∙ length-append used known.skip_digits-left.result.now in
+    let some = some_digits used m used-is in
+    let (_, part) = cut known.args.text.now known.skip_minus-digits.result.now known.skip_digits-left.result.now used
+        known.index.result.now known.skip_minus-digits.ensures.value splits grind in
+    refused known.in-Err.is known.from_utf8-used.ensures.value (part_utf8 known.index.result.now used are part)
+
+pub number-read_int-returns-clause-sound {𝓁} : needs.number-read_int-returns-clause-sound-goal {𝓁}
+number-read_int-returns-clause-sound known =
+    let (used, splits, are) = known.skip_digits-left.ensures.used in
+    let (whole, part) = cut known.args.text.now known.skip_minus-digits.result.now known.skip_digits-left.result.now used
+        known.index.result.now known.skip_minus-digits.ensures.value splits grind in
+    let count = ap length splits ∙ length-append used known.skip_digits-left.result.now in
+    let no-zero : (rest : List ℕ) → used ≡ 48 ∷ rest → rest ≡ [] = λ rest used-is. elim known.not-then-c-eq48.branch [
+      | inl way ↦ absurd (way.if-c-eq48.is grind)
+      | inr way ↦ short rest (omega only (way.if-len-gt1.is, way.len-then-c-eq48.ensures.value,
+            way.len-then-c-eq48-2.ensures.value, count, ap length used-is))
+    ] in
+    let (_, read-is) = accepted known.in-Ok.is known.from_utf8-used.ensures.value in
+    elim known.match-parse.branch [
+      | inl way ↦ so_ok way.value-is (known.index.result.now, whole,
+            as_grammar known.index.result.now used way.in-Ok-parse.field-0
+              (subst (λ t. ReadsAsInteger (2 ^ 63 - 1) t way.in-Ok-parse.field-0) read-is
+                ((known.parse.ensures.value way.in-Ok-parse.field-0).0 way.in-Ok-parse.is)) are part no-zero)
+      | inr way ↦ unless_ok way.value-is
+    ]
+
+pub number-read_int-returns-clause-complete {𝓁} : needs.number-read_int-returns-clause-complete-goal {𝓁}
+number-read_int-returns-clause-complete known n rest low high is ends =
+    let (used, splits, are) = known.skip_digits-left.ensures.used in
+    let (m, used-is, left-is) = found n rest known.args.text.now known.skip_minus-digits.result.now
+        known.skip_digits-left.result.now used is ends known.skip_minus-digits.ensures.value splits are known.skip_digits-left.ensures.stops in
+    let (whole, _) = cut known.args.text.now known.skip_minus-digits.result.now known.skip_digits-left.result.now used
+        known.index.result.now known.skip_minus-digits.ensures.value splits grind in
+    let part-is : known.index.result.now ≡ of_integer n =
+        append_cancel_right _ _ rest (ap (λ l. known.index.result.now ++ l) (sym left-is) ∙ sym whole ∙ is) in
+    let (_, read-is) = accepted known.in-Ok.is known.from_utf8-used.ensures.value in
+    let gives = reads_integer known.parse.ensures.value n (read-is ∙ part-is) low high in
+    elim known.match-parse.branch [
+      | inl way ↦ so_gives way.value-is (grind only (way.in-Ok-parse.is, gives), left-is)
+      | inr way ↦ absurd (grind only (way.in-Err-parse.is, gives))
+    ]

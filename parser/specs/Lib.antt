@@ -28,14 +28,18 @@ After text rest Holds = (used : List ℕ) × (text ≡ used ++ rest) × Holds us
 abbrev pub IsSpace : ℕ → Type 0
 IsSpace c = (c ≡ 32) ⊎ (c ≡ 9) ⊎ (c ≡ 10) ⊎ (c ≡ 13)
 
-abbrev pub StartsWithNoSpace : List ℕ → Type 0
-StartsWithNoSpace [] = Unit {0}
-StartsWithNoSpace (c ∷ _) = c ≢ 32 × c ≢ 9 × c ≢ 10 × c ≢ 13
+abbrev pub NoDigit : List ℕ → Type 0
+NoDigit [] = Unit {0}
+NoDigit (c ∷ _) = (c < 48) ⊎ (57 < c)
 
--- No integer goes on here: no digit, point or exponent.
-abbrev pub Stops : List ℕ → Type 0
-Stops [] = Unit {0}
-Stops (c ∷ _) = ((c < 48) ⊎ (57 < c)) × c ≢ 46 × c ≢ 69 × c ≢ 101
+-- `rest` is `text` without its minus, if it has one.
+abbrev pub Unsigned : (text rest : List ℕ) → Type 0
+Unsigned text rest = (text ≡ 45 ∷ rest) ⊎ ((text ≡ rest) × ((more : List ℕ) → text ≢ 45 ∷ more))
+
+-- What follows a value in a compact text: the end, a comma or a closing bracket.
+abbrev pub Ends : List ℕ → Type 0
+Ends [] = Unit {0}
+Ends (c ∷ _) = (c ≡ 44) ⊎ (c ≡ 93) ⊎ (c ≡ 125)
 
 abbrev pub Hex4 : List ℕ → ℕ → Type 0
 Hex4 text n =

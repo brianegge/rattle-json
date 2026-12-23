@@ -198,7 +198,7 @@ rest_is : {text value rest : List ℕ} {c : ℕ} → text ≡ c ∷ drop 1 text 
 rest_is one two = grind
 
 -- Nothing was wrong with the text, so a failure says that it isn't the text of a string.
-impossible : {A E : Type 0} {result : Result A E} {it : E} {Holds : A → Type 0} → result ≡ Err it → Gives result Holds → ⊥
+pub impossible : {A E : Type 0} {result : Result A E} {it : E} {Holds : A → Type 0} → result ≡ Err it → Gives result Holds → ⊥
 impossible is holds = subst (λ r. Gives r _) is holds
 
 -- What `String::from_utf8` promises
@@ -257,7 +257,7 @@ string-read_string-returns-then-c-lt32-clause-complete known s rest utf8 is =
       | inr (d, others, _, inr (high, _, _, _, _)) ↦ omega
     ]
 
-if_gives : {A E : Type 0} {result : Result A E} {it : A} {Holds : A → Type 0}
+pub if_gives : {A E : Type 0} {result : Result A E} {it : A} {Holds : A → Type 0}
     → result ≡ Ok it → Gives result Holds → Holds it
 if_gives is holds = subst (λ r. Gives r _) is holds
 

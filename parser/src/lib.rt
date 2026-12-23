@@ -4,6 +4,7 @@
 #![total]
 
 mod error;
+mod number;
 mod string;
 
 pub use error::Problem;
