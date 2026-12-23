@@ -153,7 +153,6 @@ fn put_int(out: &mut Buffer, n: i64, around: usize)
     ensures room { around ≤ out.new.room }
     ensures written { out.new.written ≡ out.old.written ++ of_integer n }
 {
-    out.reserve(20 + around);
     if n < 0 {
         out.push_unchecked(b'-');
     }

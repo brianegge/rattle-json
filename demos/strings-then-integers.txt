@@ -1,0 +1,74 @@
+# An integer relies on the room that the strings before it left
+
+## The change
+
+diff --git a/writer/src/lib.rt b/writer/src/lib.rt
+index 2569238..36d46d4 100644
+--- a/writer/src/lib.rt
++++ b/writer/src/lib.rt
+@@ -153,7 +153,6 @@ fn put_int(out: &mut Buffer, n: i64, around: usize)
+     ensures room { around ≤ out.new.room }
+     ensures written { out.new.written ≡ out.old.written ++ of_integer n }
+ {
+-    out.reserve(20 + around);
+     if n < 0 {
+         out.push_unchecked(b'-');
+     }
+
+## bazel build //writer
+
+ERROR: ~/dev/rattle-json/writer/BUILD.bazel:3:15: Checking the theorem of //writer:writer failed: (Exit 1): rattle failed: error executing RattleTheorem command (from _library rule target //writer:writer) bazel-out/k8-fastbuild/bin/external/rattle+/rattle theorem --crate-name writer --output bazel-out/k8-fastbuild/bin/writer/writer.theorem --threads 12 --logic-hashes ... (remaining 119 arguments skipped)
+
+Use --sandbox_debug to see verbose messages from the sandbox and retain the sandbox build root for debugging
+error: list a lemma about the terms that it did not look into — `grind` found no proof.
+  --> writer/proofs/Lib.antt:68:5
+   |
+68 |     grind (nineteen _ small)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+      It did not look into `2 ^ usize_bits`, `usize_bits`, `2 ^ this_target.target.are_powers.0`, so these may not break the goal: the goal fails, where it asks for `put_natural-requires-as-written {𝓁} record {} known.this-call record {old = known.if-n-lt0.out; new = known.args.out.new} known.unsigned_abs.result`
+      at `length (of_natural known.unsigned_abs.result)` = `1`, `known.if-n-lt0.out.room` = `0`, `known.unsigned_abs.result` = `1`, `of_natural known.unsigned_abs.result` = `(48 + known.unsigned_abs.result % 10) ∷ []`, `known.target.pointer_size` = `bits64`, `word_bytes known.target` = `8`, `256 ^ word_bytes known.target` = `18446744073709551616`, `2 ^ usize_bits` = `18446744073709551616`,
+        `known.args.n` = `negsuc x''`, `magnitude known.args.n` = `1`, `negative_part known.args.n` = `1`, `known.args.out.old.room` = `1`, and 6 more terms
+      (to paste this, add: from Rattle.writer.crate.contracts use put_natural-requires-as-written; from RattleGenerated.Prelude use usize_bits; from RattleIntegers.Integer use magnitude, negative_part, negsuc; from RattleLanguage.Target use bits64, word_bytes)
+
+error: list a lemma about the terms that it did not look into — `grind` found no proof.
+  --> writer/proofs/Lib.antt:73:5
+   |
+73 |     grind (nineteen _ small)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+      It did not look into `known.if-n-lt0.out.written ++ of_natural known.unsigned_abs.result`, `2 ^ this_target.target.are_powers.0`, `2 ^ this_target.target.are_powers.1`
+      so these may not break the goal: the goal fails, where it asks for `put_int-ensures-room {𝓁} record {} known.this-call known.args.out known.args.n known.args.around record {}`
+      at `known.args.out.new.room` = `0`, `known.args.around` = `1`, `known.unsigned_abs.result` = `1`, `of_natural known.unsigned_abs.result` = `(48 + known.unsigned_abs.result % 10) ∷ []`, `length (of_natural known.unsigned_abs.result)` = `1`, `known.if-n-lt0.out.room` = `1`, `known.target.pointer_size` = `bits64`, `word_bytes known.target` = `8`, `256 ^ word_bytes known.target` =
+        `18446744073709551616`, `2 ^ usize_bits` = `18446744073709551616`, `known.args.n` = `negsuc x''`, `magnitude known.args.n` = `1`, and 7 more terms
+      these don't unfold here, and an `unfolding` line may name them: `RattleSpecs.ThisTarget.usize_bits`
+      (to paste this, add: from Rattle.writer.crate.contracts use put_int-ensures-room; from RattleGenerated.Prelude use usize_bits; from RattleIntegers.Integer use magnitude, negsuc; from RattleLanguage.Target use bits64, word_bytes)
+
+error: `put_int` has goals that its tactic doesn't prove
+   --> writer/src/lib.rt:151:1
+    |
+151 | fn put_int(out: &mut Buffer, n: i64, around: usize)
+    | ^
+      this-call : ThisCall
+      args : { out : MutValue Buffer-Value; n : ℤ; around : ℕ; }
+      requires : ⟦few : around ≤ 255⟧ where around = args.around
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { n : InRange (int_sort i64) args.n; around : args.around < (address_space target); }
+      if-n-lt0 : { is : args.n <ℤ (pos 0); }
+      borrow-push_unchecked : { new : Buffer-Value; }
+    goal push_unchecked-requires, line 157 : ⟦0 < self.old.room⟧ where self = { old = args.out.old; new = borrow-push_unchecked.new; }
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.writer.crate.needs use put_int-push_unchecked-requires-goal
+      pub put_int-push_unchecked-requires {𝓁} : put_int-push_unchecked-requires-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      put_int-push_unchecked-requires known = grind_qf
+
+found 3 errors
+Target //writer:writer failed to build
+Use --verbose_failures to see the command lines of failed build steps.
+ERROR: Build did NOT complete successfully
+
+exit status: 1
