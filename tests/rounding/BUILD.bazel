@@ -1,0 +1,16 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "rounding",
+    deps = [
+        "//roundtrip",
+        "//value",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "rounding_test",
+    size = "small",
+    crate = ":rounding",
+)

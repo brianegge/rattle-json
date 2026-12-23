@@ -1,0 +1,83 @@
+# A cache hit is decided by the hash alone
+
+## The change
+
+diff --git a/cache/src/lib.rt b/cache/src/lib.rt
+index 789eb98..419b7e4 100644
+--- a/cache/src/lib.rt
++++ b/cache/src/lib.rt
+@@ -66,7 +66,7 @@ impl<H: KeyHash> Cache<H> {
+         let hash = self.hasher.hash(bytes);
+         let at = (hash % self.slots.len() as u64) as usize;
+         if let Some(entry) = &self.slots[at] {
+-            if entry.hash == hash && entry.key.as_bytes() == bytes {
++            if entry.hash == hash {
+                 return Some(entry.key.clone());
+             }
+         }
+
+## bazel build //cache
+
+ERROR: ~/dev/rattle-json/cache/BUILD.bazel:3:15: Checking the theorem of //cache:cache failed: (Exit 1): rattle failed: error executing RattleTheorem command (from _library rule target //cache:cache) bazel-out/k8-fastbuild/bin/external/rattle+/rattle theorem --crate-name cache --output bazel-out/k8-fastbuild/bin/cache/cache.theorem --threads 12 --logic-hashes ... (remaining 109 arguments skipped)
+
+Use --sandbox_debug to see verbose messages from the sandbox and retain the sandbox build root for debugging
+error: `needs.impl-Cache-H-key-returns-then-eq-goal`: module `Rattle.cache.crate.needs` has no `impl-Cache-H-key-returns-then-eq-goal` that can be named from here (names in it that begin alike: `impl-Cache-H-key-returns-then-hash-hash-goal`, `impl-Cache-H-key-returns-then-len-gt64-goal`, `impl-Cache-H-key-returns-goal`, `impl-Cache-H-key-returns-in_err-key-goal`, `impl-Cache-H-key-at-cast-at`, `impl-Cache-H-key-at-cast-at-2`, `impl-Cache-H-key-at-in_bounds-value`, `impl-Cache-H-key-at-in_bounds-value-2`)
+  --> cache/proofs/Lib.antt:26:7
+   |
+26 |     → needs.impl-Cache-H-key-returns-then-eq-goal
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `impl-Cache-H-key` has goals that its tactic doesn't prove
+  --> cache/src/lib.rt:55:5
+   |
+55 |     pub fn key(&mut self, bytes: &[u8]) -> Option<String>
+   |     ^
+      this-call : ThisCall
+      args : { self : MutValue (Cache-Value generics.H.Value); bytes : slice-RefSlice-Value ℕ; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { self-slots-facts : vec-Vec-facts (option-Option-Value Entry-Value) alloc-Global-Value target (λ item. NoFact) (λ item. NoFact) args.self.old.slots; bytes-length : (2 * (length args.bytes.now)) < (address_space target); bytes-items : EachItem ℕ (λ item. item < (2 ^ 8)) args.bytes.now; }
+      len : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = args.self.old.slots; }, result = len.result; }; range : len.result < (address_space target); }
+      after-if-len-eq0-2 : { branch :
+      | inl way
+        if-len-eq0 : { is : len.result ≡ 0; }
+      | inr way
+        if-len-eq0 : { is : ¬ (len.result ≡ 0); }
+        len-else-len-eq0 : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.bytes, result = len-else-len-eq0.result; }; range : len-else-len-eq0.result < (address_space target); }
+        if-len-gt64 : { is : 64 < len-else-len-eq0.result; }
+      }
+      create : { result : option-Option-Value string-String-Value; ensures : { value : ⟦elim result [ | Some key ↦ (key ≡ bytes.now) × IsUtf8 bytes.now | None ↦ ¬ IsUtf8 bytes.now ]⟧ where bytes = args.bytes, result = create.result; }; range-variants : { Some : (this-field-0 : string-String-Value) → (create.result ≡ option-Option-make-Some string-String-Value this-field-0) → string-String-facts target this-field-0; }; }
+      end-self : args.self.new ≡ args.self.old
+      -- no longer known: after-if-len-eq0-2, create, end-self
+      if-len-eq0 : { is : ¬ (len.result ≡ 0); }
+      len-else-len-eq0 : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = args.bytes, result = len-else-len-eq0.result; }; range : len-else-len-eq0.result < (address_space target); }
+      if-len-gt64 : { is : len-else-len-eq0.result ≤ 64; }
+      hash-hash : { result : ℕ; range : hash-hash.result < (2 ^ 64); }
+      len-2 : { result : ℕ; ensures : { value : ⟦result ≡ length self.now⟧ where self = { now = args.self.old.slots; }, result = len-2.result; }; range : len-2.result < (address_space target); }
+      at : { result : ℕ; is : at.result ≡ hash-hash.result % len-2.result; range : at.result < (address_space target); }
+      deref : { result : slice-RefSlice-Value (option-Option-Value Entry-Value); ensures : { value : ⟦has_elements self.now result.now⟧ where self = { now = args.self.old.slots; }, result = deref.result; }; range-length : (length deref.result.now) < (address_space target); }
+      element-value : { value : option-Option-Value Entry-Value; is : get_elem? deref.result.now at.result ≡ Some element-value.value; }
+      ranges-value : { value-variants : { Some : (this-field-0 : Entry-Value) → (element-value.value ≡ option-Option-make-Some Entry-Value this-field-0) → BothFacts (this-field-0.hash < (2 ^ 64)) (string-String-facts target this-field-0.key); }; }
+      in-Some : { field-0 : Entry-Value; is : element-value.value ≡ option-Option-make-Some Entry-Value in-Some.field-0; }
+      ranges-entry : { entry-hash : in-Some.field-0.hash < (2 ^ 64); entry-key-facts : string-String-facts target in-Some.field-0.key; }
+      if-hash-hash : { is : in-Some.field-0.hash ≡ hash-hash.result; }
+      clone : { result : string-String-Value; ensures : { value : ⟦is_clone self.now result⟧ where self = { now = in-Some.field-0.key; }, result = clone.result; }; range-facts : string-String-facts target clone.result; }
+      end-self : args.self.new ≡ args.self.old
+    goal returns-then-hash-hash, line 70 : ⟦elim result [ | Some key ↦ (key ≡ bytes.now) × IsUtf8 bytes.now | None ↦ ¬ IsUtf8 bytes.now ]⟧ where bytes = args.bytes, result = option-Option-make-Some string-String-Value clone.result
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.cache.crate.needs use impl-Cache-H-key-returns-then-hash-hash-goal
+      from Rattle.std.contracts use string-String-read-Hidden
+      pub impl-Cache-H-key-returns-then-hash-hash {𝓁} : ⦃the-string-String-read : string-String-read-Hidden {𝓁}⦄ → impl-Cache-H-key-returns-then-hash-hash-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      impl-Cache-H-key-returns-then-hash-hash generics known = grind_qf
+
+found 2 errors
+Target //cache:cache failed to build
+Use --verbose_failures to see the command lines of failed build steps.
+ERROR: Build did NOT complete successfully
+
+exit status: 1

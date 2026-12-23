@@ -1,0 +1,88 @@
+//! Runs the round trip. This also links its theorem into a verified program: Rattle checks some things
+//! only for whole programs, so a library's contracts should be relied on only from one.
+
+#![dialect(Rust)]
+
+#[cfg(test)]
+use roundtrip::round_trip;
+#[cfg(test)]
+use value::Value;
+
+#[cfg(test)]
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Null, Value::Null) => true,
+        (Value::Bool(a), Value::Bool(b)) => *a == *b,
+        (Value::Int(a), Value::Int(b)) => *a == *b,
+        (Value::Str(a), Value::Str(b)) => a.as_bytes() == b.as_bytes(),
+        (Value::Array(a), Value::Array(b)) => {
+            if a.len() != b.len() {
+                return false;
+            }
+            for i in 0..a.len() {
+                if !same(&a[i], &b[i]) {
+                    return false;
+                }
+            }
+            true
+        }
+        (Value::Object(a), Value::Object(b)) => {
+            if a.len() != b.len() {
+                return false;
+            }
+            for i in 0..a.len() {
+                if a[i].0.as_bytes() != b[i].0.as_bytes() || !same(&a[i].1, &b[i].1) {
+                    return false;
+                }
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+fn check(value: &Value) {
+    match round_trip(value) {
+        Some(back) => assert!(same(&back, value)),
+        None => panic!("refused"),
+    }
+}
+
+#[cfg(test)]
+fn nested(depth: usize) -> Value {
+    let mut value = Value::Int(-7);
+    for i in 0..depth {
+        value = if i % 2 == 1 {
+            Value::Object(vec![(String::from("k"), value)])
+        } else {
+            Value::Array(vec![value])
+        };
+    }
+    value
+}
+
+#[test]
+fn comes_back() {
+    let value = Value::Object(vec![
+        (String::from("a\"\n\u{1}"), Value::Array(vec![Value::Null, Value::Bool(true), Value::Bool(false)])),
+        (String::from("a\"\n\u{1}"), Value::Int(i64::MIN)),
+        (String::from(""), Value::Str(String::from("é𝄞\\/"))),
+        (String::from("empty"), Value::Object(vec![])),
+    ]);
+    check(&value);
+}
+
+#[test]
+fn every_depth() {
+    for depth in 0..=254 {
+        let value = nested(depth);
+        check(&value);
+    }
+}
+
+#[test]
+fn too_deep() {
+    assert!(round_trip(&nested(255)).is_none());
+    assert!(round_trip(&nested(1000)).is_none());
+}

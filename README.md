@@ -1,0 +1,116 @@
+# rattle-json
+
+A small verified JSON reader and writer in [Rattle](https://github.com/anthropics/rattle), inspired by
+the bugs that orjson had in December 2026: writes past a buffer whose room was miscounted, and a key
+cache that trusted a hash. It is a demo, not a replacement for orjson. It has no Python binding, no
+floats and no SIMD, and it shares no code with orjson.
+
+```
+$ echo '{ "a": [1, -0, "\u00e9"] }' | bazel-bin/json/json
+{"a":[1,0,"é"]}
+```
+
+## Limits: read this first
+
+- **Rattle is a research preview with known holes**, and so is AnTT, its proof assistant. Its authors
+  say not to use either in production. See its
+  [threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
+- **Its front end is trusted.** The proofs are about the compiler's intermediate code (MIR), not the
+  source as you read it, and the front end is known to miscompile some programs silently.
+- **A verified program can still abort if it runs out of stack or heap.** "Never panics" below doesn't
+  cover that. Only tests show that nesting to 254 levels fits the stack.
+- The proofs say that the code meets the specs. Whether the specs say what JSON is, only a reader can judge.
+
+## What it does
+
+A value is `Null`, `Bool`, `Int` (`i64`), `Str` (UTF-8), `Array` or `Object`. An object is a list of
+pairs, in order, with duplicates kept. Nesting stops at 254 levels in both directions.
+
+The parser refuses floats, exponents, integers outside `i64`, leading zeros, lone surrogates and trailing
+text. It accepts RFC 8259's whitespace and escapes, and reads `-0` as `0`.
+
+`json` reads standard input and writes standard output. It exits with:
+
+| Status | Meaning |
+|---|---|
+| 0 | Done |
+| 1 | A read or a write failed (there is no message) |
+| 2 | The input was refused: standard error says why, and at which byte |
+
+## What is proved
+
+| Claim | Contract |
+|---|---|
+| Each unchecked write has room, and room is always kept for every open bracket | `push_unchecked` in `buffer/src/lib.rt`, and the `room` clauses in `writer/src/lib.rt` |
+| `write` gives exactly `render value`, or `TooDeep` if the depth is over 254 | `write` in `writer/src/lib.rt` |
+| Writing and then parsing gives back the same value, up to depth 254 | `round_trip` in `roundtrip/src/lib.rt` |
+| Parsing `render v` gives exactly `v` | `complete` in `parser/src/lib.rt` |
+| If parsing any bytes gives `v`, those bytes are JSON for `v` | `sound` in `parser/src/lib.rt` |
+| Writing and parsing terminate and never panic, on any input | `#![total]` in both |
+| The program never panics. If it exits with 0, the input was JSON for some value and the output is its compact text. It never refuses the compact text of a value within the limit | `main` in `json/src/main.rt` |
+| The key cache returns the key that was asked for, for any hash function that returns at all | `key` in `cache/src/lib.rt` |
+
+No proof is left open, and no axiom is added.
+
+### What to review
+
+The specs are what you trust. The files in `proofs/` need no review.
+
+| File | Lines | Says |
+|---|---|---|
+| `value/specs/Lib.antt` | 105 | `render`, `depth`, and which values a program can hold |
+| `value/specs/Grammar.antt` | 104 | Which bytes are JSON for a value |
+| `json/specs/Lib.antt` | 21 | What the program may answer |
+| `cli/specs/` | 69 | Which system calls it may make |
+| `buffer/specs/Lib.antt` | 9 | A buffer's bytes and room |
+
+Also read the `requires` and `ensures` in the table above. `parser/specs/Lib.antt` (52 lines) only serves
+the parser's inner functions.
+
+## What is only tested
+
+- **All valid JSON in the data model is accepted.** The proof covers compact text. For other spacing and
+  escapes, it says only that a successful answer is right, not that there is one.
+- The error message and its byte offset.
+- That nothing runs out of stack at 254 levels.
+- Speed: there are no measurements. The cache clones its keys, so it shows the proof, not a gain.
+
+`tests/compare.py` compares the program with Python's `json` module on random integer-only documents,
+spoiled ones, nesting from 0 to 260, and outputs just below, at and above powers of two up to 2^20.
+Python accepts lone surrogates, floats and deeper nesting, so the script expects those to differ.
+
+## The proofs matter
+
+Each branch puts one bug back, and then `bazel build` fails. `demos/` has the change and the full output.
+
+| Branch | Bug | What can't be proved |
+|---|---|---|
+| `demo/closing-brackets` | No room is reserved for an array's closing bracket | `put_items` needs room for every open bracket |
+| `demo/strings-then-integers` | An integer relies on the room that the strings before it left | `push_unchecked` needs room for a byte |
+| `demo/hash-only` | A cache hit is decided by the hash alone | The key returned equals the key requested |
+
+These bugs follow a short description of orjson's. Nobody compared them with its code.
+
+## Build and test
+
+It expects a built Rattle checkout at `../rattle`.
+
+```
+bazel build //...          # proves everything; this is the verdict
+bazel test //tests/...
+python3 tests/compare.py   # needs the build; takes an optional seed
+```
+
+`./dev.sh CRATE` and `./goals.py CRATE` recheck one crate quickly while editing. They give no verdict.
+`./names.py CRATE` updates the imports of a crate's `proofs/Lib.antt`.
+
+| Crate | Holds |
+|---|---|
+| `value` | The data model and its specs |
+| `buffer`, `writer` | The unchecked buffer and the writer |
+| `cache`, `parser` | The key cache and the parser that uses it |
+| `roundtrip` | The round trip, as a function whose contract is the theorem |
+| `cli`, `json` | System calls and the program |
+
+`cli/` is adapted from Rattle's `examples/zlib/cli`, under the Apache License 2.0. See `cli/LICENSE` and
+`cli/NOTICE`.
