@@ -1,0 +1,52 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌≤◌
+from Rattle.buffer.specs use Buffer
+from Rattle.value.specs use escape_all
+from Rattle.value.types use
+    Array, Bool as Boolean, Int, Null, Object, Str, Value, Value-Object-pair,
+    Value-Object-pair-list, Value-Object-pair-list-back, Value-Object-pair-list-cons,
+    Value-Object-pair-list-nil, Value-Object-pair-make, Value-list, Value-list-back,
+    Value-list-cons, Value-list-nil
+from Rattle.writer.crate.given use put_string-given
+from RattleOwnership.References use MutValue, RefValue
+from native.List use length
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+abbrev mutual
+  pub weight : Value → ℕ
+  weight Null = 1
+  weight (Boolean _) = 1
+  weight (Int _) = 1
+  weight (Str _) = 1
+  weight (Array items) = suc (weight_items items)
+  weight (Object members) = suc (weight_members members)
+
+  pub weight_items : Value-list → ℕ
+  weight_items Value-list-nil = 1
+  weight_items (Value-list-cons first rest) = suc (weight first + weight_items rest)
+
+  pub weight_members : Value-Object-pair-list → ℕ
+  weight_members Value-Object-pair-list-nil = 1
+  weight_members (Value-Object-pair-list-cons (Value-Object-pair-make _ value) rest) =
+      suc (weight value + weight_members rest)
+
+abbrev pub put_value-size : MutValue Buffer → RefValue Value → ℕ → ℕ
+put_value-size _ value _ = weight value.now
+
+abbrev pub put_natural-size : MutValue Buffer → ℕ → ℕ
+put_natural-size _ n = n
+
+abbrev pub put_items-size : MutValue Buffer → RefValue (List Value) → ℕ → ℕ
+put_items-size _ items _ = weight_items (Value-list-back items.now)
+
+abbrev pub put_members-size : MutValue Buffer → RefValue (List (List ℕ × Value)) → ℕ → ℕ
+put_members-size _ members _ = weight_members (Value-Object-pair-list-back members.now)
+
+abbrev pub put_string {𝓁} : put_string-given {𝓁, _}
+put_string = record {
+  loop-c = λ now. (now.out.old.written ++ escape_all now.c-iterator
+        ≡ now.args.out.old.written ++ [ 34 ] ++ escape_all now.args.text.now)
+      × (6 * length now.c-iterator + 1 + now.around ≤ now.out.old.room);
+}

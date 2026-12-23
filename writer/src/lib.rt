@@ -1,0 +1,225 @@
+//! Writes a value as compact JSON.
+//!
+//! `around` counts the arrays and objects around what is being written. Room for their closing brackets
+//! is always reserved, so writing one needs no check. It is also the depth so far.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use buffer::Buffer;
+use std::alloc::out_of_memory;
+use value::Value;
+
+ghost { from Rattle.core.specs.Numbers.Decimal use of_integer, of_natural };
+ghost { from Rattle.value.specs use hex_digit, depth, depth_items, depth_members, escape, quoted, render, render_items, render_members };
+ghost { from Rattle.value.types use Value-list-back as items_of, Value-Object-pair-list-back as members_of };
+
+/// Arrays and objects nest at most this deep.
+pub const MAX_DEPTH: usize = 254;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    /// The value nests deeper than `MAX_DEPTH`.
+    TooDeep,
+}
+
+pub fn write(value: &Value) -> Result<Vec<u8>, Error>
+    ensures fits { depth value.now ≤ 254 → result ≡ Ok (render value.now) }
+    ensures too_deep { 254 < depth value.now → result ≡ Err types.TooDeep }
+{
+    let mut out = Buffer::with_capacity(1024);
+    if put_value(&mut out, value, 0) {
+        Ok(out.into_bytes())
+    } else {
+        Err(Error::TooDeep)
+    }
+}
+
+/// Gives false, and leaves anything in the buffer, if the value nests too deep.
+fn put_value(out: &mut Buffer, value: &Value, around: usize) -> bool
+    requires { around ≤ out.old.room }
+    requires few { around ≤ 254 }
+    ensures room { around ≤ out.new.room }
+    ensures fits { result ≡ leb (around + depth value.now) 254 }
+    ensures written { result ≡ true → out.new.written ≡ out.old.written ++ render value.now }
+{
+    match value {
+        Value::Null => {
+            out.reserve(4 + around);
+            out.push_unchecked(b'n');
+            out.push_unchecked(b'u');
+            out.push_unchecked(b'l');
+            out.push_unchecked(b'l');
+            return true;
+        }
+        Value::Bool(true) => {
+            out.reserve(4 + around);
+            out.push_unchecked(b't');
+            out.push_unchecked(b'r');
+            out.push_unchecked(b'u');
+            out.push_unchecked(b'e');
+            return true;
+        }
+        Value::Bool(false) => {
+            out.reserve(5 + around);
+            out.push_unchecked(b'f');
+            out.push_unchecked(b'a');
+            out.push_unchecked(b'l');
+            out.push_unchecked(b's');
+            out.push_unchecked(b'e');
+            return true;
+        }
+        Value::Int(n) => {
+            put_int(out, *n, around);
+            return true;
+        }
+        Value::Str(text) => {
+            put_string(out, text.as_bytes(), around);
+            return true;
+        }
+        Value::Array(items) => {
+            if around == MAX_DEPTH {
+                return false;
+            }
+            out.reserve(2 + around);
+            out.push_unchecked(b'[');
+            let fits = put_items(out, items.as_slice(), around + 1);
+            out.push_unchecked(b']');
+            return fits;
+        }
+        Value::Object(members) => {
+            if around == MAX_DEPTH {
+                return false;
+            }
+            out.reserve(2 + around);
+            out.push_unchecked(b'{');
+            let fits = put_members(out, members.as_slice(), around + 1);
+            out.push_unchecked(b'}');
+            return fits;
+        }
+    }
+}
+
+fn put_items(out: &mut Buffer, items: &[Value], around: usize) -> bool
+    requires { around ≤ out.old.room }
+    requires few { around ≤ 254 }
+    ensures room { around ≤ out.new.room }
+    ensures fits { result ≡ leb (around + depth_items (items_of items.now)) 254 }
+    ensures written { result ≡ true → out.new.written ≡ out.old.written ++ render_items (items_of items.now) }
+{
+    let [first, rest @ ..] = items else { return true };
+    if !put_value(out, first, around) {
+        return false;
+    }
+    if rest.len() == 0 {
+        return true;
+    }
+    out.reserve(1 + around);
+    out.push_unchecked(b',');
+    put_items(out, rest, around)
+}
+
+fn put_members(out: &mut Buffer, members: &[(String, Value)], around: usize) -> bool
+    requires { around ≤ out.old.room }
+    requires few { around ≤ 254 }
+    ensures room { around ≤ out.new.room }
+    ensures fits { result ≡ leb (around + depth_members (members_of members.now)) 254 }
+    ensures written { result ≡ true → out.new.written ≡ out.old.written ++ render_members (members_of members.now) }
+{
+    let [(key, value), rest @ ..] = members else { return true };
+    put_string(out, key.as_bytes(), 1 + around);
+    out.push_unchecked(b':');
+    if !put_value(out, value, around) {
+        return false;
+    }
+    if rest.len() == 0 {
+        return true;
+    }
+    out.reserve(1 + around);
+    out.push_unchecked(b',');
+    put_members(out, rest, around)
+}
+
+fn put_int(out: &mut Buffer, n: i64, around: usize)
+    requires few { around ≤ 255 }
+    ensures room { around ≤ out.new.room }
+    ensures written { out.new.written ≡ out.old.written ++ of_integer n }
+{
+    out.reserve(20 + around);
+    if n < 0 {
+        out.push_unchecked(b'-');
+    }
+    put_natural(out, n.unsigned_abs());
+}
+
+/// At most 20 calls deep.
+fn put_natural(out: &mut Buffer, n: u64)
+    requires { length (of_natural n) ≤ out.old.room }
+    ensures room { out.new.room + length (of_natural n) ≡ out.old.room }
+    ensures written { out.new.written ≡ out.old.written ++ of_natural n }
+{
+    if n >= 10 {
+        put_natural(out, n / 10);
+    }
+    out.push_unchecked(b'0' + (n % 10) as u8);
+}
+
+/// Each byte takes at most six, as in `\u001f`.
+fn put_string(out: &mut Buffer, text: &[u8], around: usize)
+    requires few { around ≤ 255 }
+    ensures room { around ≤ out.new.room }
+    ensures written { out.new.written ≡ out.old.written ++ quoted text.now }
+{
+    let Some(most) = text.len().checked_mul(6) else {
+        out_of_memory()
+    };
+    let Some(most) = most.checked_add(2 + around) else {
+        out_of_memory()
+    };
+    out.reserve(most);
+    out.push_unchecked(b'"');
+    for &c in text {
+        put_escaped(out, c);
+    }
+    out.push_unchecked(b'"');
+}
+
+#[inline(always)]
+fn put_escaped(out: &mut Buffer, c: u8)
+    requires { 6 ≤ out.old.room }
+    ensures room { out.old.room ≤ out.new.room + 6 }
+    ensures written { out.new.written ≡ out.old.written ++ escape c }
+{
+    if c >= 32 && c != b'"' && c != b'\\' {
+        out.push_unchecked(c);
+        return;
+    }
+    let short = match c {
+        b'"' => b'"',
+        b'\\' => b'\\',
+        8 => b'b',
+        9 => b't',
+        10 => b'n',
+        12 => b'f',
+        13 => b'r',
+        _ => {
+            out.push_unchecked(b'\\');
+            out.push_unchecked(b'u');
+            out.push_unchecked(b'0');
+            out.push_unchecked(b'0');
+            out.push_unchecked(hex_digit(c / 16));
+            out.push_unchecked(hex_digit(c % 16));
+            return;
+        }
+    };
+    out.push_unchecked(b'\\');
+    out.push_unchecked(short);
+}
+
+#[inline(always)]
+fn hex_digit(n: u8) -> u8
+    requires { n < 16 }
+    ensures { result ≡ hex_digit n }
+{
+    if n < 10 { b'0' + n } else { b'a' - 10 + n }
+}

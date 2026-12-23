@@ -1,0 +1,84 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Numbers.Decimal use few_digits, last_digit
+from Rattle.core.specs.Numbers.Decimal use digit, digits_within, of_natural
+from Rattle.value.specs use depth_items
+from Rattle.value.types use Value, Value-list-back
+use Rattle.writer.crate.needs as needs
+from native.Bool use ltb
+from native.List use length, length-append
+from RattleIntegers.Proofs.Integer use integers
+from std.Bool use cond
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+
+-- ---- Decimal digits
+
+count_digits : (fuel n : ℕ) → length (digits_within fuel n) ≤ suc fuel
+count_digits zero _ = omega
+count_digits (suc fuel) n =
+    grind only (count_digits fuel (n / 10), length-append (cond (ltb n 10) [] (digits_within fuel (n / 10))) [ digit (n % 10) ])
+
+nineteen : (n : ℕ) → n < 10 ^ 19 → length (of_natural n) ≤ 19
+nineteen n small = omega only (ap length (few_digits 18 n small), count_digits 18 n)
+
+one_digit : (n : ℕ) → n < 10 → of_natural n ≡ [ digit (n % 10) ]
+one_digit n small = last_digit n ∙ grind only small
+
+more_digits : (n : ℕ) → 10 ≤ n → of_natural n ≡ of_natural (n / 10) ++ [ digit (n % 10) ]
+more_digits n large = last_digit n ∙ grind only large
+
+more_length : (n : ℕ) → 10 ≤ n → length (of_natural n) ≡ length (of_natural (n / 10)) + 1
+more_length n large = ap length (more_digits n large) ∙ length-append (of_natural (n / 10)) [ digit (n % 10) ]
+
+pub put_natural-put_natural-requires {𝓁} : needs.put_natural-put_natural-requires-goal {𝓁}
+put_natural-put_natural-requires known =
+    omega only (more_length known.args.n known.if-n-ge10.is, known.requires)
+
+pub put_natural-push_unchecked-requires {𝓁} : needs.put_natural-push_unchecked-requires-goal {𝓁}
+put_natural-push_unchecked-requires known = elim known.if-n-ge10.branch [
+  | inl way ↦ omega only (more_length known.args.n way.if-n-ge10.is, known.requires,
+        way.put_natural.ensures.room, ap (λ b. b.room) way.out-is)
+  | inr way ↦ omega only (ap length (one_digit known.args.n way.if-n-ge10.is), known.requires,
+        ap (λ b. b.room) way.out-is)
+]
+
+pub put_natural-returns-clause-room {𝓁} : needs.put_natural-returns-clause-room-goal {𝓁}
+put_natural-returns-clause-room known = elim known.if-n-ge10.branch [
+  | inl way ↦ omega only (more_length known.args.n way.if-n-ge10.is, known.push_unchecked.ensures.room,
+        way.put_natural.ensures.room, ap (λ b. b.room) way.out-is)
+  | inr way ↦ omega only (ap length (one_digit known.args.n way.if-n-ge10.is),
+        known.push_unchecked.ensures.room, ap (λ b. b.room) way.out-is)
+]
+
+pub put_natural-returns-clause-written {𝓁} : needs.put_natural-returns-clause-written-goal {𝓁}
+put_natural-returns-clause-written known = elim known.if-n-ge10.branch [
+  | inl way ↦ grind (more_digits known.args.n way.if-n-ge10.is, append_assoc)
+  | inr way ↦ grind (one_digit known.args.n way.if-n-ge10.is)
+]
+
+pub put_int-put_natural-requires {𝓁} : needs.put_int-put_natural-requires-goal {𝓁}
+put_int-put_natural-requires known =
+    let small : known.unsigned_abs.result < 10 ^ 19 = grind (integers, known.ranges.n) in
+    grind (nineteen _ small)
+
+pub put_int-returns-clause-room {𝓁} : needs.put_int-returns-clause-room-goal {𝓁}
+put_int-returns-clause-room known =
+    let small : known.unsigned_abs.result < 10 ^ 19 = grind (integers, known.ranges.n) in
+    grind (nineteen _ small)
+
+-- ---- Items
+
+empty_is_flat : (items : List Value) → length items < 1 → depth_items (Value-list-back items) ≡ 0
+empty_is_flat [] _ = refl
+empty_is_flat (_ ∷ _) few = absurd omega
+
+pub put_items-returns-else-len-ge1-clause-fits {𝓁} : needs.put_items-returns-else-len-ge1-clause-fits-goal {𝓁}
+put_items-returns-else-len-ge1-clause-fits known =
+    let few : known.args.around ≤ 254 = known.requires.few in
+    grind (empty_is_flat known.args.items.now known.if-len-ge1.is, few)
