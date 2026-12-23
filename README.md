@@ -2,8 +2,9 @@
 
 A small verified JSON reader and writer in [Rattle](https://github.com/anthropics/rattle), inspired by
 the bugs that orjson had in December 2026: writes past a buffer whose room was miscounted, and a key
-cache that trusted a hash. It is a demo, not a replacement for orjson. It has no Python binding, no
-floats and no SIMD, and it shares no code with orjson.
+cache that trusted a hash. It is a demo, not a replacement for orjson. It has no
+floats and no SIMD, and it shares no code with orjson. [`safety/`](safety/README.md) compares the two on
+orjson's published advisories, through a Python extension whose outer layer is not proved.
 
 ```
 $ echo '{ "a": [1, -0, "\u00e9"] }' | bazel-bin/json/json
@@ -73,7 +74,7 @@ the parser's inner functions.
   escapes, it says only that a successful answer is right, not that there is one.
 - The error message and its byte offset.
 - That nothing runs out of stack at 254 levels.
-- Speed: there are no measurements. The cache clones its keys, so it shows the proof, not a gain.
+- Speed: see `safety/README.md`. The cache clones its keys, so it shows the proof, not a gain.
 
 `tests/compare.py` compares the program with Python's `json` module on random integer-only documents,
 spoiled ones, nesting from 0 to 260, and outputs just below, at and above powers of two up to 2^20.
@@ -89,7 +90,7 @@ Each branch puts one bug back, and then `bazel build` fails. `demos/` has the ch
 | `demo/strings-then-integers` | An integer relies on the room that the strings before it left | `push_unchecked` needs room for a byte |
 | `demo/hash-only` | A cache hit is decided by the hash alone | The key returned equals the key requested |
 
-These bugs follow a short description of orjson's. Nobody compared them with its code.
+They follow the published descriptions of orjson's bugs, not its code.
 
 ## Build and test
 
@@ -111,6 +112,7 @@ python3 tests/compare.py   # needs the build; takes an optional seed
 | `cache`, `parser` | The key cache and the parser that uses it |
 | `roundtrip` | The round trip, as a function whose contract is the theorem |
 | `cli`, `json` | System calls and the program |
+| `python` | The Python extension: not proved |
 
 `cli/` is adapted from Rattle's `examples/zlib/cli`, under the Apache License 2.0. See `cli/LICENSE` and
 `cli/NOTICE`.

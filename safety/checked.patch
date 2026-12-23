@@ -1,0 +1,12 @@
+diff --git a/buffer/src/lib.rt b/buffer/src/lib.rt
+index b164173..4e1915d 100644
+--- a/buffer/src/lib.rt
++++ b/buffer/src/lib.rt
+@@ -43,6 +43,7 @@ impl Buffer {
+         ensures written { self.new.written ≡ self.old.written ++ [ byte ] }
+         ensures room { self.new.room + 1 ≡ self.old.room }
+     {
++        if self.len >= self.slots.capacity() { panic!("NO ROOM"); }
+         self.slots.put(self.len, byte);
+         self.len += 1;
+     }

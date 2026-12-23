@@ -1,0 +1,30 @@
+diff --git a/writer/src/lib.rt b/writer/src/lib.rt
+index 2569238..36d99c6 100644
+--- a/writer/src/lib.rt
++++ b/writer/src/lib.rt
+@@ -83,7 +83,7 @@ fn put_value(out: &mut Buffer, value: &Value, around: usize) -> bool
+             if around == MAX_DEPTH {
+                 return false;
+             }
+-            out.reserve(2 + around);
++            out.reserve(1 + around);
+             out.push_unchecked(b'[');
+             let fits = put_items(out, items.as_slice(), around + 1);
+             out.push_unchecked(b']');
+@@ -93,7 +93,7 @@ fn put_value(out: &mut Buffer, value: &Value, around: usize) -> bool
+             if around == MAX_DEPTH {
+                 return false;
+             }
+-            out.reserve(2 + around);
++            out.reserve(1 + around);
+             out.push_unchecked(b'{');
+             let fits = put_members(out, members.as_slice(), around + 1);
+             out.push_unchecked(b'}');
+@@ -153,7 +153,6 @@ fn put_int(out: &mut Buffer, n: i64, around: usize)
+     ensures room { around ≤ out.new.room }
+     ensures written { out.new.written ≡ out.old.written ++ of_integer n }
+ {
+-    out.reserve(20 + around);
+     if n < 0 {
+         out.push_unchecked(b'-');
+     }
