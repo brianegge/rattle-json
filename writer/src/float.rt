@@ -1,0 +1,117 @@
+//! Writes a float.
+
+use buffer::Buffer;
+use core::str::print_float::f64_digits;
+use crate::put_natural;
+
+ghost { from Prim.Native.Nat use ◌/◌, ◌^◌ };
+ghost { from Rattle.core.specs.Numbers.Decimal use of_natural };
+ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
+ghost { from Rattle.core.specs.Numbers.FloatDigits use last_digits };
+ghost { from Rattle.floats.specs use layout, plain, scientific, shown };
+
+/// Gives false if it is a NaN or an infinity, and then writes nothing. A float takes at most 27 bytes.
+pub fn put_float(out: &mut Buffer, x: f64, around: usize) -> bool
+    requires { around ≤ out.old.room }
+    requires few { around ≤ 255 }
+    ensures room { around ≤ out.new.room }
+    ensures finite { result ≡ is_finite x }
+    ensures written { result ≡ true → out.new.written ≡ out.old.written ++ shown x }
+{
+    let Some((n, place)) = f64_digits(x) else {
+        return false;
+    };
+    out.reserve(27 + around);
+    if x.to_bits() >= 0x8000_0000_0000_0000 {
+        out.push_unchecked(b'-');
+    }
+    put_layout(out, n, place);
+    true
+}
+
+fn put_layout(out: &mut Buffer, n: u64, place: usize)
+    requires { length (layout n place) ≤ out.old.room }
+    requires near { place ≤ 634 }
+    ensures room { out.new.room + length (layout n place) ≡ out.old.room }
+    ensures written { out.new.written ≡ out.old.written ++ layout n place }
+{
+    let count = count(n);
+    if place + 16 < count + 309 {
+        put_scientific(out, n, count, b'+', (count + 308 - place) as u64);
+    } else if count + 313 < place {
+        put_scientific(out, n, count, b'-', (place - (count + 308)) as u64);
+    } else {
+        put_plain(out, n, place);
+    }
+}
+
+/// `place` is that of the last digit: 309 for the ones, and 310 for the tenths.
+fn put_plain(out: &mut Buffer, n: u64, place: usize)
+    requires { length (plain n place) ≤ out.old.room }
+    requires fits { n * 10 ^ (309 - place) < 2 ^ 64 }
+    ensures room { out.new.room + length (plain n place) ≡ out.old.room }
+    ensures written { out.new.written ≡ out.old.written ++ plain n place }
+{
+    if place <= 309 {
+        put_natural(out, times_ten(n, 309 - place));
+        out.push_unchecked(b'.');
+        out.push_unchecked(b'0');
+    } else {
+        put_natural(out, without_last(n, place - 309));
+        out.push_unchecked(b'.');
+        put_last(out, n, place - 309);
+    }
+}
+
+fn put_scientific(out: &mut Buffer, n: u64, count: usize, sign: u8, exponent: u64)
+    requires { length (scientific (of_natural n) ([ 101, sign ] ++ of_natural exponent)) ≤ out.old.room }
+    requires counted { count ≡ length (of_natural n) }
+    ensures room {
+        out.new.room + length (scientific (of_natural n) ([ 101, sign ] ++ of_natural exponent)) ≡ out.old.room
+    }
+    ensures written {
+        out.new.written ≡ out.old.written ++ scientific (of_natural n) ([ 101, sign ] ++ of_natural exponent)
+    }
+{
+    out.push_unchecked(b'0' + without_last(n, count - 1) as u8);
+    if count > 1 {
+        out.push_unchecked(b'.');
+        put_last(out, n, count - 1);
+    }
+    out.push_unchecked(b'e');
+    out.push_unchecked(sign);
+    put_natural(out, exponent);
+}
+
+/// How many digits it has.
+fn count(n: u64) -> usize
+    ensures { result ≡ length (of_natural n) }
+    ensures few { result ≤ 20 }
+{
+    if n < 10 { 1 } else { count(n / 10) + 1 }
+}
+
+fn times_ten(n: u64, times: usize) -> u64
+    requires { n * 10 ^ times < 2 ^ 64 }
+    ensures { result ≡ n * 10 ^ times }
+{
+    if times == 0 { n } else { times_ten(n * 10, times - 1) }
+}
+
+fn without_last(n: u64, count: usize) -> u64
+    ensures { result ≡ n / 10 ^ count }
+{
+    if count == 0 { n } else { without_last(n / 10, count - 1) }
+}
+
+/// The last `count` digits, with zeros in front if there are fewer.
+fn put_last(out: &mut Buffer, n: u64, count: usize)
+    requires { count ≤ out.old.room }
+    ensures room { out.new.room + count ≡ out.old.room }
+    ensures written { out.new.written ≡ out.old.written ++ last_digits count n }
+{
+    if count > 0 {
+        put_last(out, n / 10, count - 1);
+        out.push_unchecked(b'0' + (n % 10) as u8);
+    }
+}

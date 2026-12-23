@@ -1,4 +1,4 @@
-//! A JSON document whose numbers are integers.
+//! A JSON document.
 
 #![targets("x86_64-linux")]
 
@@ -7,7 +7,10 @@
 pub enum Value {
     Null,
     Bool(bool),
+    /// A number with neither a fraction nor an exponent.
     Int(i64),
+    /// Any other number.
+    Float(f64),
     Str(String),
     Array(Vec<Value>),
     /// In order, and a key may come twice.

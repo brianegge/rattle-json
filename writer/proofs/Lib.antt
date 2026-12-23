@@ -1,12 +1,23 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Floats
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Numbers.Decimal use few_digits, last_digit
 from Rattle.core.specs.Numbers.Decimal use digit, digits_within, of_natural
-from Rattle.value.specs use depth_items
+from Rattle.value.specs use Valid_items, depth_items
 from Rattle.value.types use Value, Value-list-back
 use Rattle.writer.crate.needs as needs
+pub from Rattle.writer.crate.proofs.Floats use
+    float-count-returns, float-count-returns-clause-few,
+    float-put_float-put_layout-requires-clause-unnamed-1, float-put_float-returns-clause-finite,
+    float-put_float-returns-clause-room, float-put_float-returns-else-f64_digits-clause-finite,
+    float-put_layout-put_plain-requires-clause-fits, float-put_plain-put_last-requires,
+    float-put_plain-returns-clause-room, float-put_scientific-cast-without_last,
+    float-put_scientific-overflow_add-without_last, float-put_scientific-returns-clause-written,
+    float-times_ten-overflow_mul-result
+from RattleIeee.Float use binary64
+from RattleSep.Proofs.Ieee.Bits use of_bits-to_bits
 from native.Bool use ltb
 from native.List use length, length-append
 from RattleIntegers.Proofs.Integer use integers
@@ -74,12 +85,19 @@ put_int-returns-clause-room known =
 
 -- ---- Items
 
-empty_is_flat : (items : List Value) → length items < 1 → depth_items (Value-list-back items) ≡ 0
-empty_is_flat [] _ = refl
-empty_is_flat (_ ∷ _) few = absurd omega
+empty_is_valid : (items : List Value) → length items < 1
+    → (depth_items (Value-list-back items) ≡ 0) × Valid_items (Value-list-back items)
+empty_is_valid [] _ = (refl, tt)
+empty_is_valid (_ ∷ _) few = absurd omega
 
-pub put_items-returns-clause-fits {𝓁} : needs.put_items-returns-clause-fits-goal {𝓁}
-put_items-returns-clause-fits known =
+pub put_items-returns-clause-valid {𝓁} : needs.put_items-returns-clause-valid-goal {𝓁}
+put_items-returns-clause-valid known _ =
     let few : known.args.around ≤ 254 = known.requires.few in
     let invariant = known.items.invariant in
-    grind (empty_is_flat known.items.left.now known.if-len-ge1.is, few)
+    let empty = empty_is_valid known.items.left.now known.if-len-ge1.is in
+    (grind (empty.0, few), invariant.4.0 empty.1)
+
+pub put_value-returns-in-Float-clause-valid {𝓁} : needs.put_value-returns-in-Float-clause-valid-goal {𝓁}
+put_value-returns-in-Float-clause-valid known _ =
+    let held = of_bits-to_bits binary64 known.in-Float.field-0 known.ranges-x.x.0 in
+    grind held

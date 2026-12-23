@@ -1,0 +1,77 @@
+-- How a finite 64-bit float is written as a JSON number, and which JSON numbers are floats.
+-- A text is the list of its bytes. The numbers below are ASCII codes.
+
+pub mod Lemmas
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from Rattle.core.specs.Numbers.Decimal use AreDigits, minus, of_natural
+from Rattle.core.specs.Numbers.F64 use from_bits, to_bits
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.core.specs.Numbers.FloatDigits use binary64, digits_of, last_digits
+from Rattle.core.specs.Numbers.FloatText use float_of
+from RattleIeee.Float use Float
+from native.Bool use eqb, ltb
+from native.List use length
+from std.Bool use cond, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+-- A finite float of 64 bits, so no NaN and no infinity
+abbrev pub Finite : Float → Type 0
+Finite x = (from_bits (to_bits x) ≡ x) × (is_finite x ≡ true)
+
+-- ---- Writing
+
+-- 1.5e+300: the first digit, a point if there are more, and an exponent
+abbrev pub scientific : (digits exponent : List ℕ) → List ℕ
+scientific [] exponent = exponent
+scientific (first ∷ []) exponent = first ∷ exponent
+scientific (first ∷ second ∷ rest) exponent = [ first, 46 ] ++ (second ∷ rest) ++ exponent
+
+-- 12.5 or 120.0: the digits before the point, and at least one after it
+abbrev pub plain : (n place : ℕ) → List ℕ
+plain n place =
+    let places = place - 309 in
+    of_natural (n * 10 ^ (309 - place) / 10 ^ places)
+    ++ (46 ∷ cond (eqb places 0) [ 48 ] (last_digits places n))
+
+-- The number n, whose last digit is at `place`: 309 is the place of the ones, and 310 that of the tenths.
+abbrev pub layout : (n place : ℕ) → List ℕ
+layout n place =
+    let digits = of_natural n in
+    let count = length digits in
+    cond (ltb (place + 16) (count + 309))  -- 1e+16 and more
+      (scientific digits ([ 101, 43 ] ++ of_natural (count + 308 - place))) (
+    cond (ltb (count + 313) place)         -- less than 0.00001
+      (scientific digits ([ 101, 45 ] ++ of_natural (place - (count + 308))))
+      (plain n place))
+
+-- `digits_of` gives the fewest digits that are read back as the float, and of those the nearest.
+abbrev pub shown : Float → List ℕ
+shown x =
+    cond (ltb (to_bits x) (2 ^ 63)) [] [ minus ]
+    ++ elim (digits_of binary64 (to_bits x)) [ some it ↦ layout it.0 it.1 | none ↦ [] ]
+
+-- ---- Reading (RFC 8259, section 6)
+
+abbrev pub Fraction : List ℕ → Type 0
+Fraction text = (digits : List ℕ) × (text ≡ 46 ∷ digits) × digits ≢ [] × AreDigits digits
+
+abbrev pub Exponent : List ℕ → Type 0
+Exponent text =
+    (mark : ℕ) × (sign digits : List ℕ) × (text ≡ mark ∷ (sign ++ digits)) × ((mark ≡ 101) ⊎ (mark ≡ 69))
+    × ((sign ≡ []) ⊎ (sign ≡ [ 43 ]) ⊎ (sign ≡ [ 45 ])) × digits ≢ [] × AreDigits digits
+
+-- An optional minus, digits with no needless zero in front, and a fraction or an exponent or both
+abbrev pub IsReal : List ℕ → Type 0
+IsReal text =
+    (sign whole fraction exponent : List ℕ) × (text ≡ sign ++ whole ++ fraction ++ exponent)
+    × ((sign ≡ []) ⊎ (sign ≡ [ 45 ]))
+    × whole ≢ [] × AreDigits whole × ((rest : List ℕ) → whole ≡ 48 ∷ rest → rest ≡ [])
+    × ((fraction ≡ []) ⊎ Fraction fraction) × ((exponent ≡ []) ⊎ Exponent exponent)
+    × ((fraction ≢ []) ⊎ (exponent ≢ []))
+
+-- `float_of` gives the float that is nearest to the decimal, and at a tie the even one.
+abbrev pub Real : List ℕ → Float → Type 0
+Real text x = IsReal text × (float_of binary64 text ≡ some x) × (is_finite x ≡ true)

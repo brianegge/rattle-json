@@ -1,0 +1,231 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Copied from Rattle's library/core/proofs/Numbers/Floats/ReadsBack.antt, which other crates can't import.
+-- Changed: the text is parsed in Layout.antt, for other layouts, and here
+-- any fraction of the same value is rounded, not one with a certain numerator.
+
+-- A fraction that is worth the digits of a finite float is rounded to that float.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.floats.specs.Lemmas.Fewest use IsInside, rescaled, shortest_is_inside
+from Rattle.floats.specs.Lemmas.Patterns use shape, signed, unsigned
+from Rattle.floats.specs.Lemmas.Rounding use nearest_above, nearest_below, nearest_tie
+from Rattle.floats.specs.Lemmas.Tens use ten_to_pos, tens_eq
+from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral
+from Rattle.core.specs.Numbers.Decimal use AreDigits, digit, minus, of_natural, value_after
+from Rattle.core.specs.Numbers.FloatDigits use
+    halfway_above, halfway_below, last_digits, scale, shortest, text, unit, without_exponent
+from Rattle.core.specs.Numbers.FloatText use
+    begins, digits_len, float_of, nearest, number, point, unsigned_float_of, without_point,
+    without_sign
+from Rattle.core.specs.Numbers.Rounding use
+    IsJustAbove, IsNearest, IsSignificand, IsSize, scaled_bits
+from RattleIeee.Bits use hid, of_bits, ones, top
+from RattleIeee.Float use Float, Format, low, with_sign
+from RattleIeee.Round use round
+from native.Bool use eqb, ltb
+from native.Decide use dec_le
+from native.List use drop-length, drop_left, length, lengths, take-length, take_left
+from native.Nat use
+    add-sub_of_le, div-add-mod', div-div-eq-div-mul, dvd-mul_right, eq-or-lt_of_le, lt_of_not-le,
+    mod-eq-sub-mod, mod-eq_of_lt, mod-lt, mod-mod_of_dvd, mul-le-mul_right, mul-pos, pow-add,
+    pow-succ'
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- A fraction between the halfway points is rounded to the float
+
+mod _ (f : Format) (n t : ℕ) (t_pos : 0 < t) where
+  -- In steps of 2 ^ k least floats, n / t is `amount / step k`.
+  abbrev amount : ℕ
+  amount = n * 2 ^ low f
+
+  abbrev step : ℕ → ℕ
+  step k = t * 2 ^ k
+
+  mod _ (m k : ℕ) (significand : IsSignificand f m k) (reach : k ≤ low f + 1065) where
+    step_pos : 0 < step k
+    step_pos = mul-pos t_pos (omega only)
+
+    -- From m up to the halfway point, which counts if m is even.
+    falls_back :
+        m * step k ≤ amount
+        → 4 * amount + m % 2 ≤ (4 * m + 2) * step k
+        → IsNearest f n t (scaled_bits f m k)
+    falls_back from to =
+        let near : IsJustAbove f n t m k = record {
+          significand = significand;
+          reach = reach;
+          from = from;
+          below = omega only (to, step_pos);
+        } in
+        let half : 2 * amount ≤ (2 * m + 1) * step k = omega only to in
+        elim (eq-or-lt_of_le half) [
+          | inl tie ↦
+              let even : m + m % 2 ≡ m = omega only (tie, to) in
+              rw even at (nearest_tie f n t m k t_pos near tie)
+          | inr less ↦ nearest_below f n t m k t_pos near less
+        ]
+
+    -- From the halfway point, which counts if m + 1 is even, up to m + 1.
+    goes_on :
+        (4 * m + 2) * step k + (m + 1) % 2 ≤ 4 * amount
+        → amount < (m + 1) * step k
+        → IsNearest f n t (scaled_bits f (m + 1) k)
+    goes_on from below =
+        let near : IsJustAbove f n t m k = record {
+          significand = significand;
+          reach = reach;
+          from = omega only from;
+          below = below;
+        } in
+        let half : (2 * m + 1) * step k ≤ 2 * amount = omega only from in
+        elim (eq-or-lt_of_le half) [
+          | inl tie ↦
+              let odd : m + m % 2 ≡ m + 1 = omega only (tie, from) in
+              rw odd at (nearest_tie f n t m k t_pos near (sym tie))
+          | inr more ↦ nearest_above f n t m k t_pos near more
+        ]
+
+  -- The float below m is m - 1 at the same exponent. If m is the least normal significand,
+  -- it is 2 * m - 1 at the exponent below.
+  nearest_from_below : (is_narrow : Bool) (m k : ℕ)
+      → is_narrow ≡ (eqb m (hid f) && ltb 0 k)
+      → IsSignificand f m k
+      → k ≤ low f + 1065
+      → halfway_below m is_narrow * step k + m % 2 ≤ 4 * amount
+      → amount < m * step k
+      → IsNearest f n t (scaled_bits f m k)
+  nearest_from_below _ zero _ _ _ _ _ below = absurd (omega only below)
+  nearest_from_below false (suc j) k wide significand reach from below =
+      let next : j + 1 ≡ suc j = omega only in
+      let end : halfway_below (suc j) false ≡ 4 * j + 2 = omega only in
+      let neighbor : IsSignificand f j k = grind_qf only (significand, wide) in
+      rw next at (goes_on j k neighbor reach (rw next (rw end at from)) (rw next below))
+  nearest_from_below true (suc _) zero narrow _ _ _ _ = absurd (grind_qf only narrow)
+  nearest_from_below true (suc j) (suc k) narrow _ reach from below =
+      let power : suc j ≡ hid f = grind_qf only narrow in
+      let end : halfway_below (suc j) true ≡ 4 * j + 3 = omega only in
+      let neighbor : IsSignificand f (2 * j + 1) k = omega only (power, (shape f).twice) in
+      let same : scaled_bits f (2 * j + 1 + 1) k ≡ scaled_bits f (suc j) (suc k) =
+        omega only power in
+      rw same at (
+        goes_on (2 * j + 1) k neighbor (omega only reach) (omega only (rw end at from))
+          (omega only below))
+
+  nearest_of_inside : (is_narrow : Bool) (m k : ℕ)
+      → is_narrow ≡ (eqb m (hid f) && ltb 0 k)
+      → IsSignificand f m k
+      → k ≤ low f + 1065
+      → IsInside (halfway_below m is_narrow) (halfway_above m) (m % 2) (step k) (4 * amount)
+      → IsNearest f n t (scaled_bits f m k)
+  nearest_of_inside is_narrow m k test significand reach between =
+      elim (dec_le (m * step k) amount) [
+        | no below ↦
+            nearest_from_below is_narrow m k test significand reach between.from
+              (lt_of_not-le below)
+        | yes from ↦ falls_back m k significand reach from between.to
+      ]
+
+-- The two sides of the numbers, regrouped.
+as_numbers : (n a t twos gap tens : ℕ)
+    → twos * gap ≡ 2 ^ 1074
+    → a * tens ≡ n * 10 ^ 309 * t
+    → 4 * (a * twos) * (gap * tens) ≡ n * unit * t
+as_numbers n a t twos gap tens powers same =
+    let left : 4 * (a * twos) * (gap * tens) ≡ 4 * (twos * gap) * (a * tens) = grind only in
+    rw (left, powers, same) (omega only)
+
+-- The printer counts in quarters of 2 ^ -1074 in either format. This counts the same ends in
+-- quarters of the format's own least float, 2 ^ -least, for a fraction a / t of the same value.
+as_fraction : {lo hi edge : ℕ} (n place k least a t : ℕ)
+    → 0 < t
+    → a * 10 ^ place ≡ n * 10 ^ 309 * t
+    → edge ≤ 1
+    → least ≤ 1074
+    → IsInside lo hi edge (scale (k + (1074 - least)) place) (n * unit)
+    → IsInside lo hi edge (t * 2 ^ k) (4 * (a * 2 ^ least))
+as_fraction n place k least a t t_pos same bit bound =
+    let gap = 1074 - least in
+    let twos : 2 ^ least * 2 ^ gap ≡ 2 ^ 1074 = rw (← pow-add 2 least gap, add-sub_of_le bound) in
+    rescaled _ _ (2 ^ gap * 10 ^ place) t bit
+      (mul-pos (omega only) (ten_to_pos place)) t_pos
+      (rw (pow-add 2 k gap) (omega only))
+      (as_numbers n a t (2 ^ least) (2 ^ gap) (10 ^ place) twos same)
+
+-- ---- The float
+
+abbrev significand_of : Format → (field fraction : ℕ) → ℕ
+significand_of f field fraction = cond (eqb field 0) fraction (hid f + fraction)
+
+-- The hidden digit stands for the 1 that is taken off the field.
+fields_add_up : (f : Format) (field fraction : ℕ)
+    → (field - 1) * hid f + significand_of f field fraction ≡ field * hid f + fraction
+fields_add_up _ zero _ = refl
+fields_add_up _ (suc k) _ =
+    let back : suc k - 1 ≡ k = omega only in
+    let normal : eqb (suc k) 0 ≡ false = grind_qf only in rw (back, normal) (omega only)
+
+abbrev digits_of_fields : Format → (field fraction : ℕ) → ℕ × ℕ
+digits_of_fields f field fraction =
+    shortest (significand_of f field fraction) (eqb fraction 0 && ltb 1 field)
+      (field - 1 + (1074 - low f))
+
+digits_round_back : (f : Format) (field fraction a t : ℕ)
+    → field < ones f
+    → fraction < hid f
+    → 0 < t
+    → let it = digits_of_fields f field fraction in
+      a * 10 ^ it.1 ≡ it.0 * 10 ^ 309 * t
+    → IsNearest f a t (field * hid f + fraction)
+digits_round_back f field fraction a t finite short t_pos same =
+    let m = significand_of f field fraction in
+    let it = digits_of_fields f field fraction in
+    let significand : IsSignificand f m (field - 1) = grind_qf only (short, (shape f).twice) in
+    let bits : scaled_bits f m (field - 1) ≡ field * hid f + fraction =
+      omega only (fields_add_up f field fraction, short, mul-le-mul_right (hid f) finite) in
+    rw bits at (
+      nearest_of_inside f a t t_pos _ m (field - 1) (grind_qf only) significand
+        (omega only (finite, (shape f).field, (shape f).range))
+        (as_fraction it.0 it.1 (field - 1) (low f) a t t_pos same (omega only) (shape f).least.1
+          (shortest_is_inside m _ _)))
+
+abbrev pub digits_at : Format → (bits : ℕ) → ℕ × ℕ
+digits_at f bits = digits_of_fields f (bits % top f / hid f) (bits % hid f)
+
+abbrev pub Finite : Format → (bits : ℕ) → Type 0
+Finite f bits = bits % top f / hid f < ones f
+
+-- Any fraction that is worth the digits is rounded to the float.
+pub reads_back : (f : Format) (bits a t : ℕ)
+    → bits < 2 * top f
+    → Finite f bits
+    → 0 < t
+    → a * 10 ^ (digits_at f bits).1 ≡ (digits_at f bits).0 * 10 ^ 309 * t
+    → with_sign (cond (ltb bits (top f)) false true) (round f false a t) ≡ of_bits f bits
+unfolding IsNearest IsSize
+reads_back f bits a t fits finite t_pos worth =
+    let size = bits % top f in
+    let field = size / hid f in
+    let fraction = bits % hid f in
+    let fields : field * hid f + fraction ≡ size =
+      rw (← mod-mod_of_dvd (hid f) bits (dvd-mul_right (hid f) (suc (ones f))))
+        (div-add-mod' size (hid f)) in
+    let back =
+      rw fields at (digits_round_back f field fraction a t finite (mod-lt bits (omega only)) t_pos worth) in
+    elim (dec_le (top f) bits) [
+      | no unset ↦
+          let positive : bits < top f = lt_of_not-le unset in
+          let no_sign : ltb bits (top f) ≡ true = grind_qf only positive in
+          let same : size ≡ bits = mod-eq_of_lt positive in
+          rw no_sign (cc only (back.0, unsigned f size back.1, ap (of_bits f) same))
+      | yes negative ↦
+          let sign : ltb bits (top f) ≡ false = grind_qf only negative in
+          let once : bits - top f < top f = omega only (negative, fits) in
+          let same : top f + size ≡ bits =
+            omega only (negative, mod-eq-sub-mod negative, mod-eq_of_lt once) in
+          rw sign (cc only (back.0, signed f size back.1, ap (of_bits f) same))
+    ]

@@ -5,7 +5,7 @@ from Rattle.buffer.specs use Buffer
 from Rattle.value.specs use
     Valid_items, Valid_members, depth_items, depth_members, escape_all, render_items, render_members
 from Rattle.value.types use
-    Array, Bool as Boolean, Int, Null, Object, Str, Value, Value-Object-pair,
+    Array, Bool as Boolean, Float as Floating, Int, Null, Object, Str, Value, Value-Object-pair,
     Value-Object-pair-list, Value-Object-pair-list-back, Value-Object-pair-list-cons,
     Value-Object-pair-list-nil, Value-Object-pair-make, Value-list, Value-list-back,
     Value-list-cons, Value-list-nil
@@ -14,6 +14,7 @@ from RattleOwnership.References use MutValue, RefValue
 from native.Bool use leb
 from native.List use length
 from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌↔◌
 from std.Path use ◌≡◌
 
 abbrev mutual
@@ -21,6 +22,7 @@ abbrev mutual
   weight Null = 1
   weight (Boolean _) = 1
   weight (Int _) = 1
+  weight (Floating _) = 1
   weight (Str _) = 1
   weight (Array items) = suc (weight_items items)
   weight (Object members) = suc (weight_members members)
@@ -55,7 +57,7 @@ put_items = record {
         ≡ leb (now.around + depth_items (Value-list-back now.args.items.now)) 254)
       × now.around ≤ now.out.old.room
       × weight_items (Value-list-back now.left.now) ≤ weight_items (Value-list-back now.args.items.now)
-      × (Valid_items (Value-list-back now.left.now) → Valid_items (Value-list-back now.args.items.now));
+      × (Valid_items (Value-list-back now.left.now) ↔ Valid_items (Value-list-back now.args.items.now));
   items-measure = λ now. length now.left;
 }
 
@@ -70,7 +72,7 @@ put_members = record {
       × weight_members (Value-Object-pair-list-back now.left.now)
         ≤ weight_members (Value-Object-pair-list-back now.args.members.now)
       × (Valid_members (Value-Object-pair-list-back now.left.now)
-        → Valid_members (Value-Object-pair-list-back now.args.members.now));
+        ↔ Valid_members (Value-Object-pair-list-back now.args.members.now));
   members-measure = λ now. length now.left;
 }
 
@@ -80,3 +82,15 @@ put_string = record {
         ≡ now.args.out.old.written ++ [ 34 ] ++ escape_all now.args.text.now)
       × (6 * length now.c-iterator + 1 + now.around ≤ now.out.old.room);
 }
+
+abbrev pub float-count-size : ℕ → ℕ
+float-count-size n = n
+
+abbrev pub float-times_ten-size : ℕ → ℕ → ℕ
+float-times_ten-size _ times = times
+
+abbrev pub float-without_last-size : ℕ → ℕ → ℕ
+float-without_last-size _ count = count
+
+abbrev pub float-put_last-size : MutValue Buffer → ℕ → ℕ → ℕ
+float-put_last-size _ _ count = count

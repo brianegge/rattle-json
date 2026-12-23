@@ -1,0 +1,22 @@
+-- The layout at work: each side is computed. 309 is the place of the ones, and 310 that of the tenths.
+from Rattle.floats.specs use layout
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+pub tenths : layout 125 310 ≡ [ 49, 50, 46, 53 ]  -- 12.5
+tenths = refl
+
+pub whole : layout 12 308 ≡ [ 49, 50, 48, 46, 48 ]  -- 120.0
+whole = refl
+
+pub largest_plain : layout 1 294 ≡ [ 49, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 46, 48 ]
+largest_plain = refl
+
+pub large : layout 1 293 ≡ [ 49, 101, 43, 49, 54 ]  -- 1e+16
+large = refl
+
+pub smallest_plain : layout 1 314 ≡ [ 48, 46, 48, 48, 48, 48, 49 ]  -- 0.00001
+smallest_plain = refl
+
+pub small : layout 15 316 ≡ [ 49, 46, 53, 101, 45, 54 ]  -- 1.5e-6
+small = refl

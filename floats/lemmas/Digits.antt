@@ -1,0 +1,77 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Copied from Rattle's library/core/proofs/Numbers/Floats/Digits.antt, which other crates can't import.
+-- Changed: the imports, and only the start is kept.
+
+-- Runs of digits: what they are worth, and how they join.
+
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.floats.specs.Lemmas.Tens use ten_to_pos, tens_eq, tens_le
+from Rattle.core.specs.Numbers.Decimal use AreDigits, value_after
+from Rattle.core.specs.Numbers.FloatText use digits_len
+from Rattle.core.specs.Numbers.Rounding use IsBetween, IsFront
+from native.List use
+    drop, get_elem?, length, length-drop, length-take, take, take-append-drop, take-take
+from native.Nat use
+    eq-zero-or-pos, le_trans, mul-le-mul_left, mul-le-mul_right, mul-one, pow-add, pow-le-pow_right,
+    pow-suc
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Which lists are digits
+
+pub digits_front : (xs ys : List ℕ) → AreDigits (xs ++ ys) → AreDigits xs
+digits_front [] ys h = tt
+digits_front (x ∷ xs) ys h = (h.0, digits_front xs ys h.1)
+
+pub digits_back : (xs ys : List ℕ) → AreDigits (xs ++ ys) → AreDigits ys
+digits_back [] ys h = h
+digits_back (x ∷ xs) ys h = digits_back xs ys h.1
+
+pub digits_joined : (xs ys : List ℕ) → AreDigits xs → AreDigits ys → AreDigits (xs ++ ys)
+digits_joined [] ys p q = q
+digits_joined (x ∷ xs) ys p q = (p.0, digits_joined xs ys p.1 q)
+
+pub digits_take : (n : ℕ) (ds : List ℕ) → AreDigits ds → AreDigits (take n ds)
+digits_take n ds h = digits_front (take n ds) (drop n ds) (subst AreDigits (sym (take-append-drop n ds)) h)
+
+pub digits_drop : (n : ℕ) (ds : List ℕ) → AreDigits ds → AreDigits (drop n ds)
+digits_drop n ds h = digits_back (take n ds) (drop n ds) (subst AreDigits (sym (take-append-drop n ds)) h)
+
+pub digit_at : (ds : List ℕ) (i byte : ℕ) → AreDigits ds → get_elem? ds i ≡ some byte → (48 ≤ byte) × (byte ≤ 57)
+digit_at [] i byte h e = absurd (cc only e)
+digit_at (x ∷ ds) zero byte h e = let same : x ≡ byte = cc only e in omega only (h.0, same)
+digit_at (x ∷ ds) (suc i) byte h e = digit_at ds i byte h.1 e
+
+pub leading_digits : (text : List ℕ) (n : ℕ) → n ≤ digits_len text → AreDigits (take n text)
+leading_digits text zero h = tt
+leading_digits [] (suc n) h = tt
+leading_digits (x ∷ text) (suc n) h =
+    let facts : (48 ≤ x) × (x ≤ 57) × (n ≤ digits_len text) = grind_qf only h in
+    ((facts.0, facts.1), leading_digits text n facts.2)
+
+-- ---- What they are worth
+
+pub value_after_is : (n : ℕ) (ds : List ℕ) → value_after n ds ≡ n * 10 ^ length ds + value_after 0 ds
+value_after_is n [] = omega
+value_after_is n (c ∷ cs) =
+    let a = value_after_is (n * 10 + (c - 48)) cs in
+    let b = value_after_is (0 * 10 + (c - 48)) cs in
+    omega (ap (λ x. n * x) (pow-suc 10 (length cs)))
+
+pub value_after-append : (n : ℕ) (xs ys : List ℕ) → value_after n (xs ++ ys) ≡ value_after (value_after n xs) ys
+value_after-append n [] ys = refl
+value_after-append n (x ∷ xs) ys = value_after-append (n * 10 + (x - 48)) xs ys
+
+pub value-append :
+    (xs ys : List ℕ) → value_after 0 (xs ++ ys) ≡ value_after 0 xs * 10 ^ length ys + value_after 0 ys
+value-append xs ys = value_after-append 0 xs ys ∙ value_after_is _ ys
+
+pub value-lt : (ds : List ℕ) → AreDigits ds → value_after 0 ds < 10 ^ length ds
+value-lt [] h = omega only
+value-lt (c ∷ cs) h =
+    let digit : 0 * 10 + (c - 48) ≤ 9 = omega only h.0 in
+    omega only (value_after_is (0 * 10 + (c - 48)) cs, value-lt cs h.1, pow-suc 10 (length cs),
+      mul-le-mul_right (10 ^ length cs) digit)

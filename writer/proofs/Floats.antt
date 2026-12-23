@@ -1,0 +1,114 @@
+-- Writing a float: the layout is `layout`, and 27 bytes are enough.
+from RattleGenerated.Prelude use ThisTarget
+mod Floats ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral
+from Rattle.core.specs.Numbers.Decimal use digit, of_natural
+from Rattle.core.specs.Numbers.F64 use from_bits, to_bits
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.core.specs.Numbers.FloatDigits use last_digits
+from Rattle.floats.specs use layout, plain, scientific
+from Rattle.floats.specs.Lemmas.Layout use last_digits_are_last
+from Rattle.floats.specs.Lemmas.Shown use
+    at_most, first_and_last, layout_length, longer, no_digits, one_only, plain_fits, some_digits
+from Rattle.floats.specs.Lemmas.Tens use ten_to_pos
+use Rattle.writer.crate.needs as needs
+from RattleIeee.Float use Float, binary64
+from RattleSep.Proofs.Ieee.Bits use of_bits-to_bits
+from native.List use length, length-append, lengths
+from native.Nat use mul-le-mul_left, pow-le-pow_right
+from std.Bool use Bool, false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+one_more : (count n : ℕ) → count ≡ length (of_natural n) → length (of_natural n) ≡ suc (count - 1)
+one_more count n counted =
+    let some_digit : 0 < length (of_natural n) = grind only (lengths, (is_numeral n).0) in
+    omega only (counted, some_digit)
+
+two_or_more : (first : ℕ) (digits power : List ℕ)
+    → 0 < length digits
+    → scientific (first ∷ digits) power ≡ first ∷ 46 ∷ (digits ++ power)
+two_or_more _ [] _ none = absurd (omega only none)
+two_or_more _ (_ ∷ _) _ _ = refl
+
+pub float-put_float-returns-else-f64_digits-clause-finite {𝓁} : needs.float-put_float-returns-else-f64_digits-clause-finite-goal {𝓁}
+float-put_float-returns-else-f64_digits-clause-finite known =
+    let held = of_bits-to_bits binary64 known.args.x known.ranges.x.0 in
+    grind (some_digits known.args.x held)
+
+pub float-put_float-put_layout-requires-clause-unnamed-1 {𝓁} : needs.float-put_float-put_layout-requires-clause-unnamed-1-goal {𝓁}
+float-put_float-put_layout-requires-clause-unnamed-1 known =
+    let range = known.f64_digits-n.range-variants.Some known.in-Some.field-0 known.in-Some.is in
+    let near : known.in-Some.field-0.1 ≤ 634 =
+      grind only (known.f64_digits-n.ensures.bounds, known.in-Some.is) in
+    let short = layout_length known.in-Some.field-0.0 known.in-Some.field-0.1 (omega only range.0) near in
+    grind short
+
+pub float-put_float-returns-clause-room {𝓁} : needs.float-put_float-returns-clause-room-goal {𝓁}
+float-put_float-returns-clause-room known =
+    let range = known.f64_digits-n.range-variants.Some known.in-Some.field-0 known.in-Some.is in
+    let near : known.in-Some.field-0.1 ≤ 634 =
+      grind only (known.f64_digits-n.ensures.bounds, known.in-Some.is) in
+    let short = layout_length known.in-Some.field-0.0 known.in-Some.field-0.1 (omega only range.0) near in
+    grind short
+
+pub float-put_float-returns-clause-finite {𝓁} : needs.float-put_float-returns-clause-finite-goal {𝓁}
+float-put_float-returns-clause-finite known =
+    let held = of_bits-to_bits binary64 known.args.x known.ranges.x.0 in
+    grind (no_digits known.args.x held)
+
+pub float-put_layout-put_plain-requires-clause-fits {𝓁} : needs.float-put_layout-put_plain-requires-clause-fits-goal {𝓁}
+float-put_layout-put_plain-requires-clause-fits known =
+    plain_fits known.args.n known.args.place omega
+      (omega only (known.if-place-count.is, known.count-count.ensures.value))
+
+pub float-put_plain-put_last-requires {𝓁} : needs.float-put_plain-put_last-requires-goal {𝓁}
+float-put_plain-put_last-requires known =
+    grind (lengths, (last_digits_are_last (known.args.place - 309) known.args.n).len)
+
+pub float-put_plain-returns-clause-room {𝓁} : needs.float-put_plain-returns-clause-room-goal {𝓁}
+float-put_plain-returns-clause-room known =
+    grind (lengths, (last_digits_are_last (known.args.place - 309) known.args.n).len)
+
+pub float-put_scientific-cast-without_last {𝓁} : needs.float-put_scientific-cast-without_last-goal {𝓁}
+float-put_scientific-cast-without_last known =
+    let small = (first_and_last (known.args.count - 1) known.args.n (one_more known.args.count known.args.n known.requires.counted)).1 in
+    omega only (small, known.without_last.ensures.value)
+
+pub float-put_scientific-overflow_add-without_last {𝓁} : needs.float-put_scientific-overflow_add-without_last-goal {𝓁}
+float-put_scientific-overflow_add-without_last known =
+    let small = (first_and_last (known.args.count - 1) known.args.n (one_more known.args.count known.args.n known.requires.counted)).1 in
+    omega only (small, known.without_last.ensures.value)
+
+pub float-put_scientific-returns-clause-written {𝓁} : needs.float-put_scientific-returns-clause-written-goal {𝓁}
+float-put_scientific-returns-clause-written known =
+    let split = first_and_last (known.args.count - 1) known.args.n (one_more known.args.count known.args.n known.requires.counted) in
+    let len = (last_digits_are_last (known.args.count - 1) known.args.n).len in
+    let power = [ 101, known.args.sign ] ++ of_natural known.args.exponent in
+    elim known.if-count-gt1.branch [
+      | inl way ↦
+          rw (split.0, two_or_more (digit (known.args.n / 10 ^ (known.args.count - 1))) _ power (omega only (len, way.if-count-gt1.is)))
+            (grind append_assoc)
+      | inr way ↦
+          let none : known.args.count - 1 ≡ 0 = omega only way.if-count-gt1.is in
+          rw (split.0, none) (grind (append_assoc, none))
+    ]
+
+pub float-count-returns {𝓁} : needs.float-count-returns-goal {𝓁}
+float-count-returns known = elim known.if-n-lt10.branch [
+  | inl way ↦ omega only (one_only known.args.n way.if-n-lt10.is, way.value-is)
+  | inr way ↦ omega only ((longer known.args.n way.if-n-lt10.is).1, way.value-is, way.count.ensures.value)
+]
+
+pub float-count-returns-clause-few {𝓁} : needs.float-count-returns-clause-few-goal {𝓁}
+float-count-returns-clause-few known =
+    omega only (at_most 20 known.args.n (omega only) (omega), float-count-returns known)
+
+pub float-times_ten-overflow_mul-result {𝓁} : needs.float-times_ten-overflow_mul-result-goal {𝓁}
+float-times_ten-overflow_mul-result known =
+    let some : 1 ≤ known.args.times = omega only known.if-times-eq0.is in
+    let more : 10 ^ 1 ≤ 10 ^ known.args.times = pow-le-pow_right (omega only) some in
+    omega only (mul-le-mul_left known.args.n more, known.requires)

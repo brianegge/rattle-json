@@ -6,7 +6,10 @@
 #![targets("x86_64-linux")]
 #![total]
 
+mod float;
+
 use buffer::Buffer;
+use float::put_float;
 use std::alloc::out_of_memory;
 use value::Value;
 
@@ -21,29 +24,32 @@ pub const MAX_DEPTH: usize = 254;
 pub enum Error {
     /// The value nests deeper than `MAX_DEPTH`.
     TooDeep,
+    /// The value holds a NaN or an infinity, which JSON can't write.
+    NotFinite,
 }
 
 pub fn write(value: &Value) -> Result<Vec<u8>, Error>
-    ensures fits { depth value.now ≤ 254 → result ≡ Ok (render value.now) }
-    ensures too_deep { 254 < depth value.now → result ≡ Err types.TooDeep }
-    ensures valid { depth value.now ≤ 254 → Valid value.now }
+    ensures fits { depth value.now ≤ 254 → Valid value.now → result ≡ Ok (render value.now) }
+    ensures written { (text : List ℕ) → result ≡ Ok text → (text ≡ render value.now) × depth value.now ≤ 254 × Valid value.now }
+    ensures too_deep { result ≡ Err types.TooDeep → 254 < depth value.now }
+    ensures not_finite { result ≡ Err types.NotFinite → ¬ Valid value.now }
 {
     let mut out = Buffer::with_capacity(1024);
-    if put_value(&mut out, value, 0) {
-        Ok(out.into_bytes())
-    } else {
-        Err(Error::TooDeep)
+    match put_value(&mut out, value, 0) {
+        Ok(()) => Ok(out.into_bytes()),
+        Err(error) => Err(error),
     }
 }
 
-/// Gives false, and leaves anything in the buffer, if the value nests too deep.
-fn put_value(out: &mut Buffer, value: &Value, around: usize) -> bool
+/// Leaves anything in the buffer if it fails.
+fn put_value(out: &mut Buffer, value: &Value, around: usize) -> Result<(), Error>
     requires { around ≤ out.old.room }
     requires few { around ≤ 254 }
     ensures room { around ≤ out.new.room }
-    ensures fits { result ≡ leb (around + depth value.now) 254 }
-    ensures written { result ≡ true → out.new.written ≡ out.old.written ++ render value.now }
-    ensures valid { result ≡ true → Valid value.now }
+    ensures written { result ≡ Ok tt → out.new.written ≡ out.old.written ++ render value.now }
+    ensures valid { result ≡ Ok tt → around + depth value.now ≤ 254 × Valid value.now }
+    ensures too_deep { result ≡ Err types.TooDeep → 254 < around + depth value.now }
+    ensures not_finite { result ≡ Err types.NotFinite → ¬ Valid value.now }
 {
     match value {
         Value::Null => {
@@ -52,7 +58,7 @@ fn put_value(out: &mut Buffer, value: &Value, around: usize) -> bool
             out.push_unchecked(b'u');
             out.push_unchecked(b'l');
             out.push_unchecked(b'l');
-            return true;
+            return Ok(());
         }
         Value::Bool(true) => {
             out.reserve(4 + around);
@@ -60,7 +66,7 @@ fn put_value(out: &mut Buffer, value: &Value, around: usize) -> bool
             out.push_unchecked(b'r');
             out.push_unchecked(b'u');
             out.push_unchecked(b'e');
-            return true;
+            return Ok(());
         }
         Value::Bool(false) => {
             out.reserve(5 + around);
@@ -69,19 +75,25 @@ fn put_value(out: &mut Buffer, value: &Value, around: usize) -> bool
             out.push_unchecked(b'l');
             out.push_unchecked(b's');
             out.push_unchecked(b'e');
-            return true;
+            return Ok(());
         }
         Value::Int(n) => {
             put_int(out, *n, around);
-            return true;
+            return Ok(());
+        }
+        Value::Float(x) => {
+            if !put_float(out, *x, around) {
+                return Err(Error::NotFinite);
+            }
+            return Ok(());
         }
         Value::Str(text) => {
             put_string(out, text.as_bytes(), around);
-            return true;
+            return Ok(());
         }
         Value::Array(items) => {
             if around == MAX_DEPTH {
-                return false;
+                return Err(Error::TooDeep);
             }
             out.reserve(2 + around);
             out.push_unchecked(b'[');
@@ -91,7 +103,7 @@ fn put_value(out: &mut Buffer, value: &Value, around: usize) -> bool
         }
         Value::Object(members) => {
             if around == MAX_DEPTH {
-                return false;
+                return Err(Error::TooDeep);
             }
             out.reserve(2 + around);
             out.push_unchecked(b'{');
@@ -102,50 +114,48 @@ fn put_value(out: &mut Buffer, value: &Value, around: usize) -> bool
     }
 }
 
-fn put_items(out: &mut Buffer, items: &[Value], around: usize) -> bool
+fn put_items(out: &mut Buffer, items: &[Value], around: usize) -> Result<(), Error>
     requires { around ≤ out.old.room }
     requires few { around ≤ 254 }
     ensures room { around ≤ out.new.room }
-    ensures fits { result ≡ leb (around + depth_items (items_of items.now)) 254 }
-    ensures written { result ≡ true → out.new.written ≡ out.old.written ++ render_items (items_of items.now) }
-    ensures valid { result ≡ true → Valid_items (items_of items.now) }
+    ensures written { result ≡ Ok tt → out.new.written ≡ out.old.written ++ render_items (items_of items.now) }
+    ensures valid { result ≡ Ok tt → around + depth_items (items_of items.now) ≤ 254 × Valid_items (items_of items.now) }
+    ensures too_deep { result ≡ Err types.TooDeep → 254 < around + depth_items (items_of items.now) }
+    ensures not_finite { result ≡ Err types.NotFinite → ¬ Valid_items (items_of items.now) }
 {
     let mut left = items;
     'items: while let [first, rest @ ..] = left {
-        if !put_value(out, first, around) {
-            return false;
-        }
+        put_value(out, first, around)?;
         if rest.len() > 0 {
             out.reserve(1 + around);
             out.push_unchecked(b',');
         }
         left = rest;
     }
-    true
+    Ok(())
 }
 
-fn put_members(out: &mut Buffer, members: &[(String, Value)], around: usize) -> bool
+fn put_members(out: &mut Buffer, members: &[(String, Value)], around: usize) -> Result<(), Error>
     requires { around ≤ out.old.room }
     requires few { around ≤ 254 }
     ensures room { around ≤ out.new.room }
-    ensures fits { result ≡ leb (around + depth_members (members_of members.now)) 254 }
-    ensures written { result ≡ true → out.new.written ≡ out.old.written ++ render_members (members_of members.now) }
-    ensures valid { result ≡ true → Valid_members (members_of members.now) }
+    ensures written { result ≡ Ok tt → out.new.written ≡ out.old.written ++ render_members (members_of members.now) }
+    ensures valid { result ≡ Ok tt → around + depth_members (members_of members.now) ≤ 254 × Valid_members (members_of members.now) }
+    ensures too_deep { result ≡ Err types.TooDeep → 254 < around + depth_members (members_of members.now) }
+    ensures not_finite { result ≡ Err types.NotFinite → ¬ Valid_members (members_of members.now) }
 {
     let mut left = members;
     'members: while let [(key, value), rest @ ..] = left {
         put_string(out, key.as_bytes(), 1 + around);
         out.push_unchecked(b':');
-        if !put_value(out, value, around) {
-            return false;
-        }
+        put_value(out, value, around)?;
         if rest.len() > 0 {
             out.reserve(1 + around);
             out.push_unchecked(b',');
         }
         left = rest;
     }
-    true
+    Ok(())
 }
 
 fn put_int(out: &mut Buffer, n: i64, around: usize)

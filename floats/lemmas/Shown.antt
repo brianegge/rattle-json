@@ -1,0 +1,324 @@
+-- What `shown` writes is a JSON number that is read back as the same float, and it is short.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Numbers.Decimal use few_digits, is_numeral, last_digit
+from Rattle.core.specs.Numbers.Decimal use
+    AreDigits, digit, digits_within, minus, of_natural, value_after
+from Rattle.core.specs.Numbers.F64 use from_bits, to_bits
+from Rattle.core.specs.Numbers.F64.Plain use is_finite
+from Rattle.core.specs.Numbers.FloatDigits use digits_of, last_digits
+from Rattle.core.specs.Numbers.FloatText use begins, float_of, nearest, number, without_sign
+from Rattle.floats.specs use
+    Exponent, Finite, Fraction, IsReal, Real, layout, plain, scientific, shown
+from Rattle.floats.specs.Lemmas.Digits use value-lt
+from Rattle.floats.specs.Lemmas.Layout use digit_first, last_digits_are_last, worth_layout
+from Rattle.floats.specs.Lemmas.ReadsBack use digits_at, reads_back
+from Rattle.floats.specs.Lemmas.Tens use ten_to_pos
+from RattleIeee.Bits use hid, of_bits, of_fields, ones, top
+from RattleIeee.Float use Float, binary64
+from RattleIeee.Round use odd
+from RattleSep.Proofs.Ieee.Bits use of_bits-fits, of_bits-to_bits, to_bits-lt
+from RattleSep.Proofs.Ieee.Class use fits
+from RattleTriples.Tests use T
+from native.Bool use eqb, ltb
+from native.Decide use dec_le
+from native.List use length, length-append, lengths
+from native.Nat use div-div-eq-div-mul, div-lt_iff_lt-mul, le_trans, lt_of_not-le, mul-lt-mul_of_pos_right, pow-add, pow-le-pow_right, pow-succ'
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Numbers have no needless zero in front
+
+shorter : (n rest-digit : ℕ) (rest front : List ℕ) → of_natural (n / 10) ≡ front → 10 ≤ n
+    → 48 ∷ rest ≡ front ++ [ rest-digit ]
+    → ((more : List ℕ) → of_natural (n / 10) ≡ 48 ∷ more → more ≡ []) → ⊥
+shorter n last rest [] front-is large whole only = (is_numeral (n / 10)).0 front-is
+shorter n last rest (c ∷ front) front-is large whole only =
+    let c-is : c ≡ 48 = grind in
+    let none-left = only front (front-is ∙ ap (λ d. d ∷ front) c-is) in
+    let value : value_after 0 (of_natural (n / 10)) ≡ 0 = grind in
+    omega only (value, (is_numeral (n / 10)).2, large)
+
+pub only_zero : (fuel n : ℕ) → n ≤ fuel → (rest : List ℕ) → of_natural n ≡ 48 ∷ rest → rest ≡ []
+only_zero zero n fits rest is = grind (last_digit n)
+only_zero (suc fuel) n fits rest is = elim cases [
+  | inl small ↦ grind (last_digit n)
+  | inr large ↦ absurd (shorter n (digit (n % 10)) rest (of_natural (n / 10)) refl large
+        (sym is ∙ grind (last_digit n)) (only_zero fuel (n / 10) omega))
+]
+  where
+    cases : (n < 10) ⊎ (10 ≤ n)
+    cases = omega
+
+
+-- ---- The grammar
+
+-- A number that the grammar allows, with no sign.
+abbrev pub IsUnsigned : List ℕ → Type 0
+IsUnsigned text =
+    (whole fraction exponent : List ℕ) × (text ≡ whole ++ fraction ++ exponent)
+    × whole ≢ [] × AreDigits whole × ((rest : List ℕ) → whole ≡ 48 ∷ rest → rest ≡ [])
+    × ((fraction ≡ []) ⊎ Fraction fraction) × ((exponent ≡ []) ⊎ Exponent exponent)
+    × ((fraction ≢ []) ⊎ (exponent ≢ []))
+
+power_is : (sign e : ℕ) → ((sign ≡ 43) ⊎ (sign ≡ 45)) → Exponent ([ 101, sign ] ++ of_natural e)
+power_is sign e which =
+    (101, [ sign ], of_natural e, refl, inl refl,
+      elim which [ inl up ↦ inr (inl (ap (λ c. [ c ]) up)) | inr down ↦ inr (inr (ap (λ c. [ c ]) down)) ],
+      (is_numeral e).0, (is_numeral e).1)
+
+scientific_is : (sign e : ℕ) (digits : List ℕ)
+    → ((sign ≡ 43) ⊎ (sign ≡ 45))
+    → digits ≢ []
+    → AreDigits digits
+    → IsUnsigned (scientific digits ([ 101, sign ] ++ of_natural e))
+scientific_is _ _ [] _ not_empty _ = absurd (not_empty refl)
+scientific_is sign e (first ∷ []) which _ are =
+    ([ first ], [], [ 101, sign ] ++ of_natural e, refl, (λ same. cc only same), are,
+      (λ _ same. cc only same), inl refl, inr (power_is sign e which), inr (λ same. cc only same))
+scientific_is sign e (first ∷ second ∷ rest) which _ are =
+    ([ first ], 46 ∷ second ∷ rest, [ 101, sign ] ++ of_natural e, refl, (λ same. cc only same),
+      (are.0, tt), (λ _ same. cc only same),
+      inr (second ∷ rest, refl, (λ same. cc only same), are.1), inr (power_is sign e which),
+      inl (λ same. cc only same))
+
+after_point : (places n : ℕ)
+    → let digits = cond (eqb places 0) [ 48 ] (last_digits places n) in digits ≢ [] × AreDigits digits
+after_point zero _ = ((λ same. cc only same), ((omega only, omega only), tt))
+after_point (suc places) n =
+    let some_place : eqb (suc places) 0 ≡ false = grind_qf only in
+    let last = last_digits_are_last (suc places) n in
+    rw some_place ((λ same. absurd (omega only (ap length same, last.len))), last.are_digits)
+
+plain_is : (n place : ℕ) → IsUnsigned (plain n place)
+plain_is n place =
+    let front = n * 10 ^ (309 - place) / 10 ^ (place - 309) in
+    let numeral = is_numeral front in
+    let after = cond (eqb (place - 309) 0) [ 48 ] (last_digits (place - 309) n) in
+    let digits = after_point (place - 309) n in
+    (of_natural front, 46 ∷ after, [], sym (append-nil _), numeral.0, numeral.1,
+      only_zero front front (omega only), inr (after, refl, digits.0, digits.1), inl refl,
+      inl (λ same. cc only same))
+
+layout_is : (n place : ℕ) → IsUnsigned (layout n place)
+layout_is n place =
+    let numeral = is_numeral n in
+    let count = length (of_natural n) in
+    elim (dec_le (count + 309) (place + 16)) [
+      | no large ↦
+          let test : ltb (place + 16) (count + 309) ≡ true = grind_qf only large in
+          rw test (scientific_is 43 (count + 308 - place) (of_natural n) (inl refl) numeral.0 numeral.1)
+      | yes not_large ↦
+          let test : ltb (place + 16) (count + 309) ≡ false = grind_qf only not_large in
+          elim (dec_le place (count + 313)) [
+            | yes not_small ↦
+                let other : ltb (count + 313) place ≡ false = grind_qf only not_small in
+                rw (test, other) (plain_is n place)
+            | no small ↦
+                let other : ltb (count + 313) place ≡ true = grind_qf only small in
+                rw (test, other) (scientific_is 45 (place - (count + 308)) (of_natural n) (inr refl) numeral.0 numeral.1)
+          ]
+    ]
+
+signed_is : (sign text : List ℕ) → ((sign ≡ []) ⊎ (sign ≡ [ 45 ])) → IsUnsigned text → IsReal (sign ++ text)
+signed_is sign text which (whole, fraction, exponent, is, not_empty, are, no_zero, fractional, powered, either) =
+    (sign, whole, fraction, exponent, grind only (is, append_assoc), which, not_empty, are, no_zero, fractional, powered, either)
+
+starts : (text : List ℕ) → IsUnsigned text
+    → (without_sign text ≡ text) × (begins minus text ≡ false)
+starts text (whole, fraction, exponent, is, not_empty, are, _, _, _, _) =
+    let first = digit_first whole (fraction ++ exponent) not_empty are in
+    let same : text ≡ whole ++ (fraction ++ exponent) = is ∙ append_assoc whole fraction exponent in
+    rw same first
+
+-- ---- Reading it back
+
+finite_fields : (s : Bool) (x t : ℕ) → is_finite (of_fields binary64 s x t) ≡ not (eqb x (ones binary64))
+finite_fields s zero zero = refl
+finite_fields s zero (suc t) = refl
+finite_fields s (suc x) t = grind_qf (odd_finite 53 s (hid binary64 + t) x 1074)
+  where
+    odd_finite : (d : ℕ) (s : Bool) (q k l : ℕ) → is_finite (odd d s q k l) ≡ true
+    odd_finite _ _ zero _ _ = refl
+    odd_finite _ _ (suc _) _ _ = refl
+
+mod _ (x : Float) (held : from_bits (to_bits x) ≡ x) where
+  abbrev bits : ℕ
+  bits = to_bits x
+
+  within : bits < 2 * top binary64
+  within = to_bits-lt binary64 x (subst (λ y. T (fits binary64 y)) held (of_bits-fits binary64 (to_bits x)))
+
+  finite_is : is_finite x ≡ not (eqb (to_bits x % top binary64 / hid binary64) (ones binary64))
+  finite_is = ap is_finite (sym held) ∙ finite_fields _ _ _
+
+  pub no_digits : is_finite x ≡ false → digits_of binary64 (to_bits x) ≡ none
+  no_digits infinite = grind_qf only (finite_is, infinite)
+
+  pub some_digits : is_finite x ≡ true → digits_of binary64 (to_bits x) ≡ some (digits_at binary64 (to_bits x))
+  some_digits finite = grind_qf only (finite_is, finite)
+
+  sign : List ℕ
+  sign = cond (ltb (to_bits x) (2 ^ 63)) [] [ minus ]
+
+  pub shown_reads : is_finite x ≡ true → float_of binary64 (shown x) ≡ some x
+  unfolding float_of nearest
+  shown_reads finite =
+      let it = digits_at binary64 (to_bits x) in
+      let text = layout it.0 it.1 in
+      let (number_is, parsed, worth) = worth_layout it.0 it.1 in
+      let start = starts text (layout_is it.0 it.1) in
+      let below : to_bits x % top binary64 / hid binary64 < ones binary64 =
+        grind_qf only (finite_is, finite, to_bits x % top binary64 / hid binary64) in
+      let rounds = reads_back binary64 (to_bits x) (number_is.digits * 10 ^ number_is.up)
+        (10 ^ number_is.down) within below (ten_to_pos _) worth in
+      elim (dec_le (2 ^ 63) (to_bits x)) [
+        | no positive ↦
+            let test : ltb (to_bits x) (2 ^ 63) ≡ true = grind_qf only positive in
+            rw (test, some_digits finite, start.0, start.1, parsed)
+              (ap some (rw test at rounds ∙ held))
+        | yes negative ↦
+            let test : ltb (to_bits x) (2 ^ 63) ≡ false = grind_qf only negative in
+            rw (test, some_digits finite, parsed) (ap some (rw test at rounds ∙ held))
+      ]
+
+  pub shown_is : is_finite x ≡ true → IsReal (shown x)
+  shown_is finite =
+      let it = digits_at binary64 (to_bits x) in
+      rw (some_digits finite) (signed_is _ _ (elim (dec_le (2 ^ 63) (to_bits x)) [
+        | no positive ↦
+            let test : ltb (to_bits x) (2 ^ 63) ≡ true = grind_qf only positive in rw test (inl refl)
+        | yes negative ↦
+            let test : ltb (to_bits x) (2 ^ 63) ≡ false = grind_qf only negative in rw test (inr refl)
+      ]) (layout_is it.0 it.1))
+
+pub shown_real : (x : Float) → Finite x → Real (shown x) x
+shown_real x (held, finite) = (shown_is x held finite, shown_reads x held finite, finite)
+
+-- ---- Its length
+
+count_digits : (fuel n : ℕ) → length (digits_within fuel n) ≤ suc fuel
+count_digits zero _ = omega only
+count_digits (suc fuel) n =
+    grind only (count_digits fuel (n / 10), lengths)
+
+pub at_most : (count n : ℕ) → 0 < count → n < 10 ^ count → length (of_natural n) ≤ count
+at_most zero _ positive _ = absurd (omega only positive)
+at_most (suc fuel) n _ small = omega only (ap length (few_digits fuel n small), count_digits fuel n)
+
+scientific_length : (digits power : List ℕ) → length (scientific digits power) ≤ length digits + 1 + length power
+scientific_length [] _ = omega only
+scientific_length (_ ∷ []) _ = grind only lengths
+scientific_length (_ ∷ _ ∷ _) _ = grind only lengths
+
+plain_length : (n place : ℕ)
+    → length (of_natural n) ≤ 20
+    → length (of_natural n) + 309 ≤ place + 16
+    → place ≤ length (of_natural n) + 313
+    → length (plain n place) ≤ 26
+plain_length n place few not_large not_small =
+    let numeral = is_numeral n in
+    let count = length (of_natural n) in
+    let some_digit : 0 < count = grind only (lengths, numeral.0) in
+    let small : n < 10 ^ count = rw numeral.2 at (value-lt (of_natural n) numeral.1) in
+    elim (dec_le place 309) [
+      | yes before ↦
+          let none : place - 309 ≡ 0 = omega only before in
+          let shifted : n * 10 ^ (309 - place) < 10 ^ (count + (309 - place)) =
+            rw pow-add (mul-lt-mul_of_pos_right small (ten_to_pos _)) in
+          let same : n * 10 ^ (309 - place) / 10 ^ 0 ≡ n * 10 ^ (309 - place) = omega only in
+          let whole = at_most (count + (309 - place)) _ (omega only some_digit) shifted in
+          rw (none, same) (grind only (lengths, whole, not_large, before))
+      | no after ↦
+          let no_zeros : 309 - place ≡ 0 = omega only after in
+          let some_place : eqb (place - 309) 0 ≡ false = grind_qf only after in
+          let one : n * 10 ^ 0 ≡ n = omega only in
+          let last = last_digits_are_last (place - 309) n in
+          let whole : length (of_natural (n / 10 ^ (place - 309))) ≤ count - (place - 309) + 1 =
+            at_most (count - (place - 309) + 1) _ (omega only)
+              ((div-lt_iff_lt-mul (ten_to_pos (place - 309))).1
+                (rw (← pow-add 10 (count - (place - 309) + 1) (place - 309))
+                  (le_trans small (pow-le-pow_right (omega only) (omega only))))) in
+          rw (no_zeros, some_place, one) (grind only (lengths, whole, last.len, few, not_small, after))
+    ]
+
+pub layout_length : (n place : ℕ) → n < 10 ^ 20 → place ≤ 634 → length (layout n place) ≤ 26
+layout_length n place small bound =
+    let count = length (of_natural n) in
+    let few : count ≤ 20 = at_most 20 n (omega only) small in
+    elim (dec_le (count + 309) (place + 16)) [
+      | no large ↦
+          let test : ltb (place + 16) (count + 309) ≡ true = grind_qf only large in
+          let power = at_most 3 (count + 308 - place) (omega only) (omega only few) in
+          let whole = scientific_length (of_natural n) ([ 101, 43 ] ++ of_natural (count + 308 - place)) in
+          rw test (grind only (lengths, power, whole, few))
+      | yes not_large ↦
+          let test : ltb (place + 16) (count + 309) ≡ false = grind_qf only not_large in
+          elim (dec_le place (count + 313)) [
+            | yes not_small ↦
+                let other : ltb (count + 313) place ≡ false = grind_qf only not_small in
+                rw (test, other) (plain_length n place few not_large not_small)
+            | no tiny ↦
+                let other : ltb (count + 313) place ≡ true = grind_qf only tiny in
+                let power = at_most 3 (place - (count + 308)) (omega only) (omega only bound) in
+                let whole = scientific_length (of_natural n) ([ 101, 45 ] ++ of_natural (place - (count + 308))) in
+                rw (test, other) (grind only (lengths, power, whole, few))
+          ]
+    ]
+
+-- What is multiplied by a power of ten in a plain layout is less than 10 ^ 16.
+pub plain_fits : (n place : ℕ)
+    → n < 2 ^ 64
+    → length (of_natural n) + 309 ≤ place + 16
+    → n * 10 ^ (309 - place) < 2 ^ 64
+plain_fits n place fits not_large =
+    let numeral = is_numeral n in
+    let count = length (of_natural n) in
+    let some_digit : 0 < count = grind only (lengths, numeral.0) in
+    let small : n < 10 ^ count = rw numeral.2 at (value-lt (of_natural n) numeral.1) in
+    let shifted : n * 10 ^ (309 - place) < 10 ^ (count + (309 - place)) =
+      rw pow-add (mul-lt-mul_of_pos_right small (ten_to_pos _)) in
+    elim (dec_le place 309) [
+      | yes before ↦
+          let few : count + (309 - place) ≤ 16 = omega only (not_large, before) in
+          let most : 10 ^ (count + (309 - place)) ≤ 10 ^ 16 = pow-le-pow_right (omega only) few in
+          omega only (shifted, most)
+      | no after ↦
+          let no_zeros : 309 - place ≡ 0 = omega only after in rw no_zeros (omega only fits)
+    ]
+
+-- ---- The first digit and the others
+
+pub longer : (n : ℕ) → 10 ≤ n
+    → (of_natural n ≡ of_natural (n / 10) ++ [ digit (n % 10) ])
+      × (length (of_natural n) ≡ length (of_natural (n / 10)) + 1)
+longer n large =
+    let same : of_natural n ≡ of_natural (n / 10) ++ [ digit (n % 10) ] =
+      last_digit n ∙ grind only large in
+    (same, ap length same ∙ length-append _ _)
+
+pub one_only : (n : ℕ) → n < 10 → length (of_natural n) ≡ 1
+one_only n small = ap length (last_digit n) ∙ grind only (small, lengths)
+
+pub first_and_last : (count n : ℕ)
+    → length (of_natural n) ≡ suc count
+    → (of_natural n ≡ digit (n / 10 ^ count) ∷ last_digits count n) × (n / 10 ^ count < 10)
+first_and_last zero n one = elim (dec_le 10 n) [
+  | yes large ↦
+      let some_digit : 0 < length (of_natural (n / 10)) =
+        grind only (lengths, (is_numeral (n / 10)).0) in
+      absurd (omega only (one, (longer n large).1, some_digit))
+  | no small ↦ (last_digit n ∙ grind only small, omega only small)
+]
+first_and_last (suc count) n more = elim (dec_le 10 n) [
+  | yes large ↦
+      let (is, len) = longer n large in
+      let (split, small) = first_and_last count (n / 10) (omega only (more, len)) in
+      let same : n / 10 ^ suc count ≡ n / 10 / 10 ^ count =
+        rw pow-succ' (sym (div-div-eq-div-mul n 10 (10 ^ count))) in
+      rw same (is ∙ ap (λ front. front ++ [ digit (n % 10) ]) split, small)
+  | no few ↦ absurd (omega only (more, one_only n (lt_of_not-le few)))
+]

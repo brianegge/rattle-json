@@ -4,8 +4,9 @@
 pub mod Grammar
 from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
 from Rattle.core.specs.Numbers.Decimal use of_integer
+from Rattle.floats.specs use Finite, shown
 from Rattle.value.types use
-    Array, Bool as Boolean, Int, Null, Object, Str, Value, Value-Object-pair-list,
+    Array, Bool as Boolean, Float as Floating, Int, Null, Object, Str, Value, Value-Object-pair-list,
     Value-Object-pair-list-cons, Value-Object-pair-list-nil, Value-Object-pair-make, Value-list,
     Value-list-cons, Value-list-nil
 from Rattle.core.specs.Text.Utf8 use IsUtf8
@@ -48,6 +49,7 @@ abbrev mutual
   render (Boolean true) = [ 116, 114, 117, 101 ]       -- true
   render (Boolean false) = [ 102, 97, 108, 115, 101 ]  -- false
   render (Int n) = of_integer n
+  render (Floating x) = shown x
   render (Str text) = quoted text
   render (Array items) = [ 91 ] ++ render_items items ++ [ 93 ]         -- [ ]
   render (Object members) = [ 123 ] ++ render_members members ++ [ 125 ]  -- { }
@@ -71,6 +73,7 @@ abbrev mutual
   depth Null = 0
   depth (Boolean _) = 0
   depth (Int _) = 0
+  depth (Floating _) = 0
   depth (Str _) = 0
   depth (Array items) = suc (depth_items items)
   depth (Object members) = suc (depth_members members)
@@ -84,13 +87,15 @@ abbrev mutual
   depth_members (Value-Object-pair-list-cons (Value-Object-pair-make _ value) rest) =
       max (depth value) (depth_members rest)
 
--- ---- Which of the values above a program can hold: integers of 64 bits, and strings in UTF-8.
+-- ---- Which of the values above a program can hold and JSON can write: integers of 64 bits,
+-- finite floats of 64 bits, and strings in UTF-8.
 
 abbrev mutual
   pub Valid : Value → Type 0
   Valid Null = Unit {0}
   Valid (Boolean _) = Unit {0}
   Valid (Int n) = negsuc (2 ^ 63 - 1) ≤ℤ n × n ≤ℤ pos (2 ^ 63 - 1)
+  Valid (Floating x) = Finite x
   Valid (Str text) = IsUtf8 text
   Valid (Array items) = Valid_items items
   Valid (Object members) = Valid_members members

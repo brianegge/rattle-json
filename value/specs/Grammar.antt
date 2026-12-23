@@ -1,13 +1,15 @@
--- The grammar of JSON (RFC 8259), without fractions and exponents, and what each text means.
+-- The grammar of JSON (RFC 8259), and what each text means.
 -- `Json text value` holds if `text` is JSON for `value`. Its rules are the only ways to show that.
 
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Numbers.Decimal use IsNumeral
 from Rattle.core.specs.Text.Utf8 use IsScalar, encode
+from Rattle.floats.specs use Real
 from Rattle.value.types use
-    Array, Bool as Boolean, Int, Null, Object, Str, Value, Value-Object-pair-list,
+    Array, Bool as Boolean, Float as Floating, Int, Null, Object, Str, Value, Value-Object-pair-list,
     Value-Object-pair-list-cons, Value-Object-pair-list-nil, Value-Object-pair-make, Value-list,
     Value-list-cons, Value-list-nil
+from RattleIeee.Float use Float
 from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌
 from std.Bool use false, true
 from std.List use List, [], ◌++◌, ◌∷◌
@@ -71,6 +73,7 @@ mutual
     yes_true : Json [ 116, 114, 117, 101 ] (Boolean true)
     no_false : Json [ 102, 97, 108, 115, 101 ] (Boolean false)
     integer : {text : List ℕ} {n : ℤ} → Integer text n → Json text (Int n)
+    real : {text : List ℕ} {x : Float} → Real text x → Json text (Floating x)
     string : {text meaning : List ℕ} → Quoted text meaning → Json text (Str meaning)
     empty_array : {s : List ℕ} → Space s → Json ([ 91 ] ++ s ++ [ 93 ]) (Array Value-list-nil)
     array : {text : List ℕ} {items : Value-list} → Items text items → Json ([ 91 ] ++ text ++ [ 93 ]) (Array items)

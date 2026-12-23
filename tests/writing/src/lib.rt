@@ -11,7 +11,7 @@ use writer::{Error, write};
 fn check(value: &Value, expected: &str) {
     match write(value) {
         Ok(bytes) => assert!(bytes.as_slice() == expected.as_bytes()),
-        Err(_) => panic!("too deep"),
+        Err(_) => panic!("refused"),
     }
 }
 
@@ -55,6 +55,42 @@ fn scalars() {
     check(&Value::Int(i64::MIN), "-9223372036854775808");
     check(&Value::Array(Vec::new()), "[]");
     check(&Value::Object(Vec::new()), "{}");
+}
+
+#[test]
+fn floats() {
+    let cases: Vec<(f64, &str)> = vec![
+        (0.0, "0.0"),
+        (-0.0, "-0.0"),
+        (1.0, "1.0"),
+        (-1.5, "-1.5"),
+        (0.1, "0.1"),
+        (0.30000000000000004, "0.30000000000000004"),
+        (120.0, "120.0"),
+        (123456789.125, "123456789.125"),
+        (9007199254740993.0, "9007199254740992.0"),
+        (9999999999999998.0, "9999999999999998.0"),
+        (1e16, "1e+16"),
+        (12345678901234567000.0, "1.2345678901234567e+19"),
+        (1e23, "1e+23"),
+        (0.00001, "0.00001"),
+        (0.000012345678901234567, "0.000012345678901234568"),
+        (0.000009999999999999999, "9.999999999999999e-6"),
+        (1e-6, "1e-6"),
+        (5e-324, "5e-324"),
+        (2.2250738585072014e-308, "2.2250738585072014e-308"),
+        (-1.7976931348623157e308, "-1.7976931348623157e+308"),
+    ];
+    for (x, text) in cases {
+        check(&Value::Float(x), text);
+    }
+}
+
+#[test]
+fn not_finite() {
+    for x in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(matches!(write(&Value::Array(vec![Value::Float(x)])), Err(Error::NotFinite)));
+    }
 }
 
 #[test]
@@ -142,6 +178,6 @@ fn long_lists() {
     check(&Value::Array(items), &text);
     match write(&Value::Object(members)) {
         Ok(bytes) => assert!(bytes.len() == 1 + 1_000_000 * 8),
-        Err(_) => panic!("too deep"),
+        Err(_) => panic!("refused"),
     }
 }

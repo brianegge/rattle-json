@@ -1,0 +1,178 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- `digits_len-append`, `AreLast` and `digit_first` are copied from ReadsBack.antt in Rattle's
+-- library/core/proofs/Numbers/Floats. The rest is new, and is about this crate's layouts.
+
+-- What a layout is parsed to is worth the digits that it was made from.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.floats.specs use layout, plain, scientific
+from Rattle.floats.specs.Lemmas.Digits use digits_joined, value-append
+from Rattle.floats.specs.Lemmas.Tens use ten_to_pos, tens_eq
+from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral
+from Rattle.core.specs.Numbers.Decimal use AreDigits, digit, minus, of_natural, value_after
+from Rattle.core.specs.Numbers.FloatDigits use last_digits
+from Rattle.core.specs.Numbers.FloatText use
+    Number, begins, digits_len, exponent, number, point, scaled, without_point, without_sign
+from native.Bool use eqb, ltb
+from native.Decide use dec_le
+from native.List use drop-length, drop_left, length, lengths, take-length, take_left
+from native.Nat use div-add-mod', div-div-eq-div-mul, lt_of_not-le, pow-add, pow-succ'
+from std.Bool use cond, false, true
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+digits_len-append : (digits rest : List ℕ)
+    → AreDigits digits
+    → digits_len (digits ++ rest) ≡ length digits + digits_len rest
+digits_len-append [] _ _ = omega only
+digits_len-append (_ ∷ digits) rest are_digits =
+    grind_qf only (are_digits.0, digits_len-append digits rest are_digits.1)
+
+-- These are the last `count` digits of n.
+pub record AreLast (count n : ℕ) (digits : List ℕ) : Type 0 where
+  pub are_digits : AreDigits digits
+  pub len : length digits ≡ count
+  pub value : n / 10 ^ count * 10 ^ count + value_after 0 digits ≡ n
+
+pub last_digits_are_last : (count n : ℕ) → AreLast count n (last_digits count n)
+last_digits_are_last zero _ = record { are_digits = tt; len = refl; value = omega only }
+last_digits_are_last (suc count) n =
+    let front = last_digits count (n / 10) in
+    let earlier = last_digits_are_last count (n / 10) in
+    record {
+      are_digits = digits_joined front [ digit (n % 10) ] earlier.are_digits (omega only);
+      len = grind only (lengths, earlier.len);
+      value =
+          rw (value-append front [ digit (n % 10) ], pow-succ' 10 count,
+              ← div-div-eq-div-mul n 10 (10 ^ count))
+            (omega only earlier.value);
+    }
+
+-- A text that begins with a digit has no sign.
+pub digit_first : (digits rest : List ℕ)
+    → digits ≢ []
+    → AreDigits digits
+    → (without_sign (digits ++ rest) ≡ digits ++ rest) × (begins minus (digits ++ rest) ≡ false)
+digit_first [] _ not_empty _ = absurd (not_empty refl)
+digit_first (_ ∷ _) _ _ are_digits = grind_qf only are_digits.0
+
+
+-- Digits, a tail that is empty or is a point and more digits, and then an exponent or nothing.
+number_of_parts : (whole tail fraction power : List ℕ)
+    → AreDigits whole
+    → whole ≢ []
+    → AreDigits fraction
+    → digits_len power ≡ 0
+    → (digits_len tail ≡ 0) × (without_point tail ≡ fraction ++ power)
+    → number (whole ++ tail) ≡ scaled whole fraction (exponent power)
+number_of_parts whole tail fraction power whole_digits not_empty fraction_digits stops parted =
+    let before : digits_len (whole ++ tail) ≡ length whole =
+      omega only (digits_len-append whole tail whole_digits, parted.0) in
+    let after : digits_len (fraction ++ power) ≡ length fraction =
+      omega only (digits_len-append fraction power fraction_digits, stops) in
+    let some_digit : ltb 0 (length whole + length fraction) ≡ true =
+      grind only (lengths, not_empty) in
+    rw (before, take_left whole tail, drop_left whole tail, parted.1)
+      (rw (after, take_left fraction power, drop_left fraction power, some_digit) refl)
+
+exponent_is : (sign e : ℕ)
+    → ((sign ≡ 43) ⊎ (sign ≡ 45))
+    → exponent ([ 101, sign ] ++ of_natural e) ≡ some (cond (eqb sign 45) (0, e) (e, 0))
+exponent_is sign e which =
+    let numeral = is_numeral e in
+    let all : digits_len (of_natural e) ≡ length (of_natural e) =
+      omega only (rw append-nil at (digits_len-append (of_natural e) [] numeral.1)) in
+    let some_digit : ltb 0 (length (of_natural e)) ≡ true = grind only (lengths, numeral.0) in
+    let same : eqb (length (of_natural e)) (length (of_natural e)) ≡ true = grind_qf only in
+    elim which [
+      | inl up ↦ rw (up, all, some_digit, same, numeral.2) refl
+      | inr down ↦ rw (down, all, some_digit, same, numeral.2) refl
+    ]
+
+-- The text is parsed to a number that is worth n, with its last digit at `place`.
+abbrev pub IsWorth : (text : List ℕ) (n place : ℕ) → Type 0
+IsWorth text n place =
+    (it : Number) × (number text ≡ some it)
+    × (it.digits * 10 ^ it.up * 10 ^ place ≡ n * 10 ^ 309 * 10 ^ it.down)
+
+worth_plain : (n place : ℕ) → IsWorth (plain n place) n place
+worth_plain n place = elim (dec_le place 309) [
+  | yes before ↦
+      let none : place - 309 ≡ 0 = omega only before in
+      let whole = is_numeral (n * 10 ^ (309 - place) / 10 ^ 0) in
+      let same : n * 10 ^ (309 - place) / 10 ^ 0 ≡ n * 10 ^ (309 - place) = omega only in
+      let tens = tens_eq n (309 - place) place 309 0 (omega only before) in
+      rw none (_,
+        number_of_parts _ [ 46, 48 ] [ 48 ] [] whole.1 whole.0 ((omega only, omega only), tt) refl
+          (refl, refl),
+        rw (value-append (of_natural (n * 10 ^ (309 - place) / 10 ^ 0)) [ 48 ], whole.2, same)
+          (omega only tens))
+  | no after ↦
+      let beyond : 309 < place = lt_of_not-le after in
+      let some_place : eqb (place - 309) 0 ≡ false = grind_qf only beyond in
+      let no_zeros : 309 - place ≡ 0 = omega only beyond in
+      let one : n * 10 ^ 0 ≡ n = omega only in
+      let whole = is_numeral (n / 10 ^ (place - 309)) in
+      let last = last_digits_are_last (place - 309) n in
+      let value : value_after 0 (of_natural (n / 10 ^ (place - 309)) ++ last_digits (place - 309) n) ≡ n =
+        rw (value-append _ (last_digits (place - 309) n), whole.2, last.len) last.value in
+      let tens = tens_eq n 0 place 309 (place - 309) (omega only beyond) in
+      rw (some_place, no_zeros, one) (_,
+        number_of_parts _ (46 ∷ last_digits (place - 309) n) (last_digits (place - 309) n) []
+          whole.1 whole.0 last.are_digits refl (refl, sym (append-nil _)),
+        rw (value, last.len) (omega only tens))
+]
+
+-- The first digit, a point if there are more, and an exponent.
+worth_scientific : (sign e n place : ℕ) (digits : List ℕ)
+    → ((sign ≡ 43) ⊎ (sign ≡ 45))
+    → digits ≢ []
+    → AreDigits digits
+    → value_after 0 digits ≡ n
+    → n * 10 ^ (cond (eqb sign 45) 0 e) * 10 ^ place
+      ≡ n * 10 ^ 309 * 10 ^ (length digits - 1 + cond (eqb sign 45) e 0)
+    → IsWorth (scientific digits ([ 101, sign ] ++ of_natural e)) n place
+worth_scientific _ _ _ _ [] _ not_empty _ _ _ = absurd (not_empty refl)
+worth_scientific sign e n place (first ∷ []) which _ are_digits value worth =
+    let power = [ 101, sign ] ++ of_natural e in
+    let none : length (first ∷ []) - 1 ≡ 0 = refl in
+    (_,
+      number_of_parts [ first ] power [] power are_digits (λ same. cc only same) tt refl (refl, refl)
+        ∙ ap (scaled [ first ] []) (exponent_is sign e which),
+      elim which [ inl up ↦ grind only (up, value, worth) | inr down ↦ grind only (down, value, worth) ])
+worth_scientific sign e n place (first ∷ second ∷ rest) which _ are_digits value worth =
+    let power = [ 101, sign ] ++ of_natural e in
+    (_,
+      number_of_parts [ first ] (46 ∷ second ∷ (rest ++ power)) (second ∷ rest) power
+        (are_digits.0, tt) (λ same. cc only same) are_digits.1 refl (refl, refl)
+        ∙ ap (scaled [ first ] (second ∷ rest)) (exponent_is sign e which),
+      elim which [ inl up ↦ grind only (up, value, worth) | inr down ↦ grind only (down, value, worth) ])
+
+pub worth_layout : (n place : ℕ) → IsWorth (layout n place) n place
+worth_layout n place =
+    let numeral = is_numeral n in
+    let count = length (of_natural n) in
+    let some_digit : 0 < count = grind only (lengths, numeral.0) in
+    elim (dec_le (count + 309) (place + 16)) [
+      | no large ↦
+          let test : ltb (place + 16) (count + 309) ≡ true = grind_qf only large in
+          rw test (worth_scientific 43 (count + 308 - place) n place (of_natural n) (inl refl)
+            numeral.0 numeral.1 numeral.2
+            (tens_eq n (count + 308 - place) place 309 (count - 1 + 0) (omega only (large, some_digit))))
+      | yes not_large ↦
+          let test : ltb (place + 16) (count + 309) ≡ false = grind_qf only not_large in
+          elim (dec_le place (count + 313)) [
+            | yes not_small ↦
+                let other : ltb (count + 313) place ≡ false = grind_qf only not_small in
+                rw (test, other) (worth_plain n place)
+            | no small ↦
+                let other : ltb (count + 313) place ≡ true = grind_qf only small in
+                rw (test, other) (worth_scientific 45 (place - (count + 308)) n place (of_natural n)
+                  (inr refl) numeral.0 numeral.1 numeral.2
+                  (tens_eq n 0 place 309 (count - 1 + (place - (count + 308)))
+                    (omega only (small, some_digit))))
+          ]
+    ]

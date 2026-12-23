@@ -1,6 +1,6 @@
 from Prim.Native.Nat use suc, ℕ, ◌+◌
 from Rattle.value.types use
-    Array, Bool as Boolean, Int, Null, Object, Str, Value, Value-Object-pair-list,
+    Array, Bool as Boolean, Float as Floating, Int, Null, Object, Str, Value, Value-Object-pair-list,
     Value-Object-pair-list-cons, Value-Object-pair-list-nil, Value-Object-pair-make, Value-list,
     Value-list-cons, Value-list-nil
 
@@ -9,6 +9,7 @@ abbrev mutual
   Value-impl-Drop-drop-size Null = 0
   Value-impl-Drop-drop-size (Boolean _) = 0
   Value-impl-Drop-drop-size (Int _) = 0
+  Value-impl-Drop-drop-size (Floating _) = 0
   Value-impl-Drop-drop-size (Str _) = 0
   Value-impl-Drop-drop-size (Array items) = suc (size_items items)
   Value-impl-Drop-drop-size (Object members) = suc (size_members members)
