@@ -1,0 +1,135 @@
+-- What the writer gives for a value is JSON for that value.
+from RattleGenerated.Prelude use ThisTarget
+mod Written ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral
+from Rattle.core.specs.Lemmas.Text.Utf8 use encode_ascii
+from Rattle.core.specs.Numbers.Decimal use of_integer, of_natural
+from Rattle.floats.specs.Lemmas.Shown use only_zero, shown_is, shown_reads
+from Rattle.value.specs use
+    Valid, Valid_items, Valid_members, escape, escape_all, hex_digit, quoted, render,
+    render_items, render_members
+from Rattle.value.specs.Grammar use
+    Char, Chars, HexDigit, Integer, Items, Json, Member, Members, Quoted, Spaced, Unit16, array,
+    backslash, backspace, carriage_return, empty_array, empty_object, form_feed, integer,
+    last_item, last_member, line_feed, member, more, more_items, more_members, no_false, none,
+    null, object, plain, quote, real, short, spaced, string, tab, unicode, yes_true
+from Rattle.value.types use
+    Array, Bool as Boolean, Float as Floating, Int, Null, Object, Str, Value,
+    Value-Object-pair-list, Value-Object-pair-list-cons, Value-Object-pair-list-nil,
+    Value-Object-pair-make, Value-list, Value-list-cons, Value-list-nil
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from std.Bool use false, true
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Strings
+
+hex_digit_is : (n : ℕ) → n < 16 → HexDigit (hex_digit n) n
+hex_digit_is n small = elim cases [
+  | inl low ↦ inl (low, grind)
+  | inr high ↦ inr (high, small, inr grind)
+]
+  where
+    cases : (n < 10) ⊎ (10 ≤ n)
+    cases = omega
+
+low_unit : (c : ℕ) → c < 32 → Unit16 [ 92, 117, 48, 48, hex_digit (c / 16), hex_digit (c % 16) ] c
+low_unit c low =
+    (48, 48, hex_digit (c / 16), hex_digit (c % 16), 0, 0, c / 16, c % 16, refl,
+      inl (omega, refl), inl (omega, refl), hex_digit_is (c / 16) omega, hex_digit_is (c % 16) omega, omega)
+
+written_char : (c : ℕ) → Char (escape c) [ c ]
+written_char c = elim cases [
+  | inl is ↦ rw is (short quote)
+  | inr (inl is) ↦ rw is (short backslash)
+  | inr (inr (inl is)) ↦ rw is (short backspace)
+  | inr (inr (inr (inl is))) ↦ rw is (short tab)
+  | inr (inr (inr (inr (inl is)))) ↦ rw is (short line_feed)
+  | inr (inr (inr (inr (inr (inl is))))) ↦ rw is (short form_feed)
+  | inr (inr (inr (inr (inr (inr (inl is)))))) ↦ rw is (short carriage_return)
+  | inr (inr (inr (inr (inr (inr (inr (inl low))))))) ↦
+      let is : escape c ≡ [ 92, 117, 48, 48, hex_digit (c / 16), hex_digit (c % 16) ] = grind only low in
+      subst (λ t. Char t [ c ]) (sym is)
+        (subst (Char _) (encode_ascii (omega only low)) (unicode (low_unit c low.0) (inl (omega only low))))
+  | inr (inr (inr (inr (inr (inr (inr (inr high))))))) ↦
+      let is : escape c ≡ [ c ] = grind only high in
+      subst (λ t. Char t [ c ]) (sym is) (plain high.0 high.1 high.2)
+]
+  where
+    cases : (c ≡ 34) ⊎ (c ≡ 92) ⊎ (c ≡ 8) ⊎ (c ≡ 9) ⊎ (c ≡ 10) ⊎ (c ≡ 12) ⊎ (c ≡ 13)
+      ⊎ (c < 32 × c ≢ 8 × c ≢ 9 × c ≢ 10 × c ≢ 12 × c ≢ 13) ⊎ (32 ≤ c × c ≢ 34 × c ≢ 92)
+    cases = omega
+
+written_chars : (s : List ℕ) → Chars (escape_all s) s
+written_chars [] = none
+written_chars (c ∷ rest) = more (written_char c) (written_chars rest)
+
+written_string : (s : List ℕ) → Quoted (quoted s) s
+written_string s = (escape_all s, refl, written_chars s)
+
+-- ---- Values
+
+written_integer : (n : ℤ) → Integer (of_integer n) n
+written_integer (pos n) = (of_natural n, n, is_numeral n, only_zero n n omega, inl (refl, refl))
+written_integer (negsuc n) = (of_natural (suc n), suc n, is_numeral (suc n), only_zero (suc n) (suc n) omega, inr (refl, grind))
+
+alone : {text : List ℕ} {v : Value} → Json text v → Spaced text v
+alone {text} {v} json = subst (λ t. Spaced t v) (append-nil text) (spaced {before = []} {after = []} tt json tt)
+
+written_member : (key : List ℕ) {text : List ℕ} {v : Value} → Json text v → Member (quoted key ++ [ 58 ] ++ text) key v
+written_member key {text} {v} json =
+    subst (λ t. Member (t ++ [ 58 ] ++ text) key v) (append-nil (quoted key))
+      (member {before = []} {name = quoted key} {after = []} tt (written_string key) tt (alone json))
+
+-- What the texts of the values inside give for a whole list
+abbrev ItemsText : Value-list → Type 0
+ItemsText Value-list-nil = Unit {0}
+ItemsText (Value-list-cons v rest) = Items (render_items (Value-list-cons v rest)) (Value-list-cons v rest)
+
+abbrev MembersText : Value-Object-pair-list → Type 0
+MembersText Value-Object-pair-list-nil = Unit {0}
+MembersText (Value-Object-pair-list-cons it rest) =
+    Members (render_members (Value-Object-pair-list-cons it rest)) (Value-Object-pair-list-cons it rest)
+
+add_item : (v : Value) (rest : Value-list) → Json (render v) v → ItemsText rest → ItemsText (Value-list-cons v rest)
+add_item v Value-list-nil json _ = last_item (alone json)
+add_item v (Value-list-cons w rest) json later = more_items (alone json) later
+
+add_member : (key : List ℕ) (v : Value) (rest : Value-Object-pair-list) → Json (render v) v → MembersText rest
+    → MembersText (Value-Object-pair-list-cons (Value-Object-pair-make key v) rest)
+add_member key v Value-Object-pair-list-nil json _ = last_member (written_member key json)
+add_member key v (Value-Object-pair-list-cons (Value-Object-pair-make key-2 w) rest) json later =
+    more_members (written_member key json) later
+
+written_array : (items : Value-list) → ItemsText items → Json (render (Array items)) (Array items)
+written_array Value-list-nil _ = empty_array {s = []} tt
+written_array (Value-list-cons _ _) items = array items
+
+written_object : (members : Value-Object-pair-list) → MembersText members → Json (render (Object members)) (Object members)
+written_object Value-Object-pair-list-nil _ = empty_object {s = []} tt
+written_object (Value-Object-pair-list-cons _ _) members = object members
+
+mutual
+  written : (v : Value) → Valid v → Json (render v) v
+  written Null _ = null
+  written (Boolean true) _ = yes_true
+  written (Boolean false) _ = no_false
+  written (Int n) _ = integer (written_integer n)
+  written (Floating x) (held, finite) = real (shown_is x held finite, shown_reads x held finite, finite)
+  written (Str s) _ = string (written_string s)
+  written (Array items) valid = written_array items (written_items items valid)
+  written (Object members) valid = written_object members (written_members members valid)
+
+  written_items : (items : Value-list) → Valid_items items → ItemsText items
+  written_items Value-list-nil _ = tt
+  written_items (Value-list-cons v rest) (valid, later) = add_item v rest (written v valid) (written_items rest later)
+
+  written_members : (members : Value-Object-pair-list) → Valid_members members → MembersText members
+  written_members Value-Object-pair-list-nil _ = tt
+  written_members (Value-Object-pair-list-cons (Value-Object-pair-make key v) rest) (_, valid, later) =
+      add_member key v rest (written v valid) (written_members rest later)
+
+pub written_spaced : (v : Value) → Valid v → Spaced (render v) v
+written_spaced v valid = alone (written v valid)

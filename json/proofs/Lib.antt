@@ -6,11 +6,10 @@ from Rattle.core.specs.Lemmas.Auto use auto
 use Rattle.json.crate.needs {𝓁} as needs
 from Rattle.json.crate.proofs.Finite use is_finite_json
 from Rattle.std.specs.Lemmas.Claims use only_own
-from Rattle.value.specs use render
 from Rattle.value.specs.Grammar use Spaced
 from RattleGenerated.Prelude use None, Option, Some
 from std.Logic use inl, inr
-from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
 
 pub ruleset default_tactic = (auto)
 
@@ -28,9 +27,9 @@ main-returns-in-Err known _ ends =
     record { plain = tt; io = rw (only_own ends) 
     (λ well.
         let (ended, (status, read, wrote)) = known.report.ensures.io.0 well in
-        (ended, inr (status, wrote, λ v valid deep is.
-          let input-is : known.in-Some.field-0 ≡ render v = sym (moved.read) ∙ sym read ∙ is in
-          absurd (grind only (known.in-Err.is, known.parse.ensures.complete v valid deep (same ∙ input-is))))),
+        (ended, inr (status, wrote, λ v valid deep json.
+          let held = subst (λ t. Spaced t v) (sym (same ∙ sym moved.read ∙ sym read)) json in
+          absurd (grind only (known.in-Err.is, known.parse.ensures.accepts v held valid deep)))),
       known.report.ensures.io.1) }
 
 pub main-returns : needs.main-returns-goal

@@ -6,7 +6,7 @@ use ::value::Value;
 ghost { from Rattle.core.specs.Numbers.Decimal use AreDigits };
 ghost { from Rattle.core.specs.Numbers.FloatText use without_sign };
 ghost { from Rattle.floats.specs use Exponent, Fraction };
-ghost { from Rattle.value.specs use Valid, depth, render };
+ghost { from Rattle.value.specs use Valid, depth };
 ghost { from Rattle.value.specs.Grammar use Json };
 ghost { from Rattle.value.types use Value };
 
@@ -16,7 +16,8 @@ pub(crate) fn read_number(text: &[u8]) -> Result<(Value, &[u8]), Failure>
         specs.IfOk result λ it. (depth it.0 ≡ 0) × specs.After text.now it.1.now λ used. Json used it.0
     }
     ensures complete {
-        (v : Value) (rest : List ℕ) → specs.IsNumeric v → Valid v → text.now ≡ render v ++ rest → specs.Ends rest
+        (v : Value) (used rest : List ℕ) → specs.IsNumeric v → Json used v → Valid v → text.now ≡ used ++ rest
+        → specs.Stops rest
         → specs.Gives result λ it. (it.0 ≡ v) × (it.1.now ≡ rest)
     }
 {
@@ -45,7 +46,7 @@ pub(crate) fn read_number(text: &[u8]) -> Result<(Value, &[u8]), Failure>
 fn skip_number(text: &[u8]) -> Result<(bool, &[u8]), Failure>
     ensures sound { specs.IfOk result λ it. specs.After text.now it.1.now λ used. specs.IsNumber used it.0 }
     ensures complete {
-        (used rest : List ℕ) (is_real : Bool) → specs.IsNumber used is_real → text.now ≡ used ++ rest → specs.Ends rest
+        (used rest : List ℕ) (is_real : Bool) → specs.IsNumber used is_real → text.now ≡ used ++ rest → specs.Stops rest
         → specs.Gives result λ it. (it.0 ≡ is_real) × (it.1.now ≡ rest)
     }
 {
@@ -90,7 +91,7 @@ fn skip_fraction(text: &[u8]) -> Option<&[u8]>
 fn skip_exponent(text: &[u8]) -> Option<&[u8]>
     ensures sound { specs.IfSome result λ rest. specs.After text.now rest.now λ used. (used ≡ []) ⊎ Exponent used }
     ensures complete {
-        (used rest : List ℕ) → (used ≡ []) ⊎ Exponent used → text.now ≡ used ++ rest → specs.Ends rest
+        (used rest : List ℕ) → (used ≡ []) ⊎ Exponent used → text.now ≡ used ++ rest → specs.Stops rest
         → specs.GivesSome result λ it. it.now ≡ rest
     }
 {

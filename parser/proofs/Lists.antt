@@ -1,20 +1,22 @@
 -- The loops over an array's items and an object's members.
 from RattleGenerated.Prelude use ThisTarget
 mod Lists ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.parser.crate.needs as needs
 from Rattle.parser.crate.proofs.Strings use if_gives, if_ok, impossible
-from Rattle.parser.crate.proofs.Values use Starts, first_is, no_space, value_start
-from Rattle.parser.specs use Ends, Gives, IfOk, IsUtf8, StartsWithNoSpace
-from Rattle.value.specs use
-    Valid, Valid_items, Valid_members, depth, depth_items, depth_members, quoted, render,
-    render_items, render_members
+from Rattle.parser.crate.proofs.Values use
+    Starts, first_is, head, json_start, member_begins, skipped, spaced_parts
+from Rattle.parser.crate.proofs.Written use written_spaced
+from Rattle.parser.specs use After, Ends, IsUtf8, StartsWithNoSpace
+from Rattle.value.specs use Valid, Valid_items, Valid_members, depth, depth_items, depth_members
 from Rattle.value.specs.Grammar use
-    Items, Json, Member, Members, Space, Spaced, array, empty_array, empty_object, last_item,
-    last_member, more_items, more_members, object
+    Items, Json, Member, Members, Space, Spaced, array, empty_array, empty_object, integer,
+    last_item, last_member, more_items, more_members, no_false, null, object, real, string,
+    yes_true
 from Rattle.value.types use
-    Array, Object, Value, Value-Object-pair-list-back, Value-list-back
+    Array, Object, Value, Value-Object-pair-list, Value-Object-pair-list-back,
+    Value-Object-pair-list-cons, Value-Object-pair-list-nil, Value-Object-pair-make, Value-list,
+    Value-list-back, Value-list-cons, Value-list-nil
 from RattleGenerated.Prelude use Ok
 from native.List use drop, length
 from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
@@ -22,50 +24,195 @@ from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 
--- What the writer gives for one or more items starts with the first item, and a comma or a bracket.
-abbrev Next : (levels : ℕ) (more : List Value) (rest left : List ℕ) → Type 0
-Next levels more rest left =
-    (v : Value) × (others : List Value) × (tail : List ℕ) × (more ≡ v ∷ others)
-    × Valid v × depth v ≤ levels × (left ≡ render v ++ tail) × Ends tail
+-- ---- The next item in the text of one or more
+
+held_cons : (all : List Value) (v : Value) (rest : Value-list) → Value-list-cons v rest ≡ Value-list-back all
+    → (others : List Value) × (all ≡ v ∷ others) × (rest ≡ Value-list-back others)
+held_cons [] v rest is = absurd grind
+held_cons (w ∷ others) v rest is = (others, grind, grind)
+
+held_nil : (all : List Value) → Value-list-nil ≡ Value-list-back all → all ≡ []
+held_nil [] _ = refl
+held_nil (_ ∷ _) is = absurd grind
+
+-- It is followed by a comma and the others, or by the bracket.
+abbrev Next : (levels : ℕ) (all : List Value) (rest left : List ℕ) → Type 0
+Next levels all rest left =
+    (v : Value) × (others : List Value) × (one tail : List ℕ) × (all ≡ v ∷ others) × Spaced one v
+    × Valid v × depth v ≤ levels × (left ≡ one ++ tail) × Ends tail
     × (((others ≡ []) × (tail ≡ 93 ∷ rest))
-      ⊎ (others ≢ [] × Valid_items (Value-list-back others) × depth_items (Value-list-back others) ≤ levels
-        × (tail ≡ 44 ∷ (render_items (Value-list-back others) ++ [ 93 ] ++ rest))))
+      ⊎ ((two : List ℕ) × Items two (Value-list-back others) × Valid_items (Value-list-back others)
+        × depth_items (Value-list-back others) ≤ levels × (tail ≡ 44 ∷ (two ++ [ 93 ] ++ rest))))
 
-next_item : (levels : ℕ) (more : List Value) (rest left : List ℕ) → more ≢ [] → Valid_items (Value-list-back more)
-    → depth_items (Value-list-back more) ≤ levels → left ≡ render_items (Value-list-back more) ++ [ 93 ] ++ rest
-    → Next levels more rest left
-next_item levels [] rest left some _ _ _ = absurd (some refl)
-next_item levels (v ∷ []) rest left some valid deep is =
-    (v, [], 93 ∷ rest, refl, valid.0, omega only deep, is ∙ append_assoc (render v) [ 93 ] rest, inr (inl refl), inl (refl, refl))
-next_item levels (v ∷ w ∷ others) rest left some valid deep is =
-    let later = render_items (Value-list-back (w ∷ others)) in
-    (v, w ∷ others, 44 ∷ (later ++ [ 93 ] ++ rest), refl, valid.0, omega only deep,
-      is ∙ grind only append_assoc, inl refl, inr ((λ e. grind only e), valid.1, omega only deep, refl))
+next_of : {text : List ℕ} {items : Value-list} → Items text items → (levels : ℕ) (all : List Value) (rest left : List ℕ)
+    → items ≡ Value-list-back all → Valid_items (Value-list-back all) → depth_items (Value-list-back all) ≤ levels
+    → left ≡ text ++ [ 93 ] ++ rest → Next levels all rest left
+next_of (last_item {text} {v} one) levels all rest left same valid deep is =
+    let (others, all-is, others-are) = held_cons all v Value-list-nil same in
+    let valid-2 = subst (λ l. Valid_items (Value-list-back l)) all-is valid in
+    let deep-2 = subst (λ l. depth_items (Value-list-back l) ≤ levels) all-is deep in
+    (v, others, text, 93 ∷ rest, all-is, one, valid-2.0, omega only deep-2,
+      is ∙ append_assoc text [ 93 ] rest, inr (inl refl), inl (held_nil others others-are, refl))
+next_of (more_items {one} {two} {v} {rest = later} first items) levels all rest left same valid deep is =
+    let (others, all-is, others-are) = held_cons all v later same in
+    let valid-2 = subst (λ l. Valid_items (Value-list-back l)) all-is valid in
+    let deep-2 = subst (λ l. depth_items (Value-list-back l) ≤ levels) all-is deep in
+    (v, others, one, 44 ∷ (two ++ [ 93 ] ++ rest), all-is, first, valid-2.0, omega only deep-2,
+      is ∙ grind only append_assoc, inl refl,
+      inr (two, subst (Items two) others-are items, valid-2.1, omega only deep-2, refl))
 
--- The same for an object's members.
-abbrev NextMember : (levels : ℕ) (more : List (List ℕ × Value)) (rest left : List ℕ) → Type 0
-NextMember levels more rest left =
-    (key : List ℕ) × (v : Value) × (others : List (List ℕ × Value)) × (tail : List ℕ) × (more ≡ (key, v) ∷ others)
-    × IsUtf8 key × Valid v × depth v ≤ levels × (left ≡ quoted key ++ [ 58 ] ++ render v ++ tail) × Ends tail
+next_item : (levels : ℕ) (all : List Value) (text rest left : List ℕ) → Items text (Value-list-back all)
+    → Valid_items (Value-list-back all) → depth_items (Value-list-back all) ≤ levels
+    → left ≡ text ++ [ 93 ] ++ rest → Next levels all rest left
+next_item levels all text rest left items = next_of items levels all rest left refl
+
+held_member : (all : List (List ℕ × Value)) (key : List ℕ) (v : Value) (rest : Value-Object-pair-list)
+    → Value-Object-pair-list-cons (Value-Object-pair-make key v) rest ≡ Value-Object-pair-list-back all
+    → (others : List (List ℕ × Value)) × (all ≡ (key, v) ∷ others) × (rest ≡ Value-Object-pair-list-back others)
+held_member [] key v rest is = absurd grind
+held_member ((k, w) ∷ others) key v rest is = (others, grind, grind)
+
+held_no_member : (all : List (List ℕ × Value)) → Value-Object-pair-list-nil ≡ Value-Object-pair-list-back all → all ≡ []
+held_no_member [] _ = refl
+held_no_member ((_, _) ∷ _) is = absurd grind
+
+abbrev NextMember : (levels : ℕ) (all : List (List ℕ × Value)) (rest left : List ℕ) → Type 0
+NextMember levels all rest left =
+    (key : List ℕ) × (v : Value) × (others : List (List ℕ × Value)) × (one tail : List ℕ) × (all ≡ (key, v) ∷ others)
+    × Member one key v × IsUtf8 key × Valid v × depth v ≤ levels × (left ≡ one ++ tail) × Ends tail
     × (((others ≡ []) × (tail ≡ 125 ∷ rest))
-      ⊎ (others ≢ [] × Valid_members (Value-Object-pair-list-back others)
-        × depth_members (Value-Object-pair-list-back others) ≤ levels
-        × (tail ≡ 44 ∷ (render_members (Value-Object-pair-list-back others) ++ [ 125 ] ++ rest))))
+      ⊎ ((two : List ℕ) × Members two (Value-Object-pair-list-back others)
+        × Valid_members (Value-Object-pair-list-back others)
+        × depth_members (Value-Object-pair-list-back others) ≤ levels × (tail ≡ 44 ∷ (two ++ [ 125 ] ++ rest))))
 
-next_member : (levels : ℕ) (more : List (List ℕ × Value)) (rest left : List ℕ) → more ≢ []
-    → Valid_members (Value-Object-pair-list-back more) → depth_members (Value-Object-pair-list-back more) ≤ levels
-    → left ≡ render_members (Value-Object-pair-list-back more) ++ [ 125 ] ++ rest → NextMember levels more rest left
-next_member levels [] rest left some _ _ _ = absurd (some refl)
-next_member levels ((key, v) ∷ []) rest left some valid deep is =
-    (key, v, [], 125 ∷ rest, refl, valid.0, valid.1, omega only deep,
-      is ∙ append_assoc (quoted key ++ [ 58 ] ++ render v) [ 125 ] rest, inr (inr refl), inl (refl, refl))
-next_member levels ((key, v) ∷ w ∷ others) rest left some valid deep is =
-    let later = render_members (Value-Object-pair-list-back (w ∷ others)) in
-    let front = quoted key ++ [ 58 ] ++ render v in
-    let grouped : front ++ [ 44 ] ++ later ++ [ 125 ] ++ rest ≡ front ++ (44 ∷ (later ++ [ 125 ] ++ rest)) =
-        grind only append_assoc in
-    (key, v, w ∷ others, 44 ∷ (later ++ [ 125 ] ++ rest), refl, valid.0, valid.1, omega only deep,
-      is ∙ grouped, inl refl, inr ((λ e. grind only e), valid.2, omega only deep, refl))
+next_member_of : {text : List ℕ} {members : Value-Object-pair-list} → Members text members
+    → (levels : ℕ) (all : List (List ℕ × Value)) (rest left : List ℕ)
+    → members ≡ Value-Object-pair-list-back all → Valid_members (Value-Object-pair-list-back all)
+    → depth_members (Value-Object-pair-list-back all) ≤ levels → left ≡ text ++ [ 125 ] ++ rest → NextMember levels all rest left
+next_member_of (last_member {text} {key} {v} one) levels all rest left same valid deep is =
+    let (others, all-is, others-are) = held_member all key v Value-Object-pair-list-nil same in
+    let valid-2 = subst (λ l. Valid_members (Value-Object-pair-list-back l)) all-is valid in
+    let deep-2 = subst (λ l. depth_members (Value-Object-pair-list-back l) ≤ levels) all-is deep in
+    (key, v, others, text, 125 ∷ rest, all-is, one, valid-2.0, valid-2.1, omega only deep-2,
+      is ∙ append_assoc text [ 125 ] rest, inr (inr refl), inl (held_no_member others others-are, refl))
+next_member_of (more_members {one} {two} {key} {v} {rest = later} first members) levels all rest left same valid deep is =
+    let (others, all-is, others-are) = held_member all key v later same in
+    let valid-2 = subst (λ l. Valid_members (Value-Object-pair-list-back l)) all-is valid in
+    let deep-2 = subst (λ l. depth_members (Value-Object-pair-list-back l) ≤ levels) all-is deep in
+    (key, v, others, one, 44 ∷ (two ++ [ 125 ] ++ rest), all-is, first, valid-2.0, valid-2.1, omega only deep-2,
+      is ∙ grind only append_assoc, inl refl,
+      inr (two, subst (Members two) others-are members, valid-2.2, omega only deep-2, refl))
+
+next_member : (levels : ℕ) (all : List (List ℕ × Value)) (text rest left : List ℕ)
+    → Members text (Value-Object-pair-list-back all) → Valid_members (Value-Object-pair-list-back all)
+    → depth_members (Value-Object-pair-list-back all) ≤ levels → left ≡ text ++ [ 125 ] ++ rest → NextMember levels all rest left
+next_member levels all text rest left members = next_member_of members levels all rest left refl
+
+-- ---- What follows an opening bracket: space and the closing one, or an item
+
+-- After any space, the text doesn't start with this bracket.
+abbrev Stuck : (bracket : ℕ) (left : List ℕ) → Type 0
+Stuck bracket left = (length left < 1) ⊎ ((d : ℕ) × (left ≡ d ∷ drop 1 left) × d ≢ bracket)
+
+unstuck : {bracket : ℕ} {left tail : List ℕ} → Stuck bracket left → left ≡ bracket ∷ tail → ⊥
+unstuck (inl few) is = omega only (ap length is, few)
+unstuck (inr (d, starts, other)) is = other (ap head (sym starts ∙ is))
+
+abbrev Begins : (text : List ℕ) → Type 0
+Begins text = (before : List ℕ) × (c : ℕ) × (more : List ℕ) × Space before × (text ≡ before ++ (c ∷ more)) × Starts c
+
+spaced_begins : {text : List ℕ} {v : Value} → Spaced text v → Begins text
+spaced_begins it =
+    let (before, inner, after, space, json, _, is) = spaced_parts it in
+    let (c, more, inner-is, start) = json_start json in
+    (before, c, more ++ after, space, is ∙ ap (λ t. before ++ (t ++ after)) inner-is, start)
+
+begins_with : {one : List ℕ} → Begins one → (two : List ℕ) → Begins (one ++ two)
+begins_with (before, c, more, space, is, start) two =
+    (before, c, more ++ two, space, ap (λ t. t ++ two) is ∙ append_assoc before (c ∷ more) two, start)
+
+items_begin : {text : List ℕ} {items : Value-list} → Items text items → Begins text
+items_begin (last_item one) = spaced_begins one
+items_begin (more_items {two} one _) = subst Begins (sym (append_assoc _ [ 44 ] two)) (begins_with (spaced_begins one) (44 ∷ two))
+
+members_begin : {text : List ℕ} {members : Value-Object-pair-list} → Members text members → Begins text
+members_begin (last_member one) = member_begins one
+members_begin (more_members {two} one _) = subst Begins (sym (append_assoc _ [ 44 ] two)) (begins_with (member_begins one) (44 ∷ two))
+
+-- An item doesn't start with a closing bracket.
+not_closed : {inner text left tail : List ℕ} (after : List ℕ) (bracket : ℕ) → (bracket ≡ 93) ⊎ (bracket ≡ 125) → Begins inner
+    → text ≡ inner ++ after → After text left Space → StartsWithNoSpace left → left ≡ bracket ∷ tail → ⊥
+not_closed after bracket which (before, c, more, space, inner-is, start) is used none left-is =
+    let whole = is ∙ ap (λ t. t ++ after) inner-is ∙ append_assoc before (c ∷ more) after in
+    let same = skipped before (c ∷ (more ++ after)) used none space (λ it. omega only (start, it)) whole in
+    let c-is : c ≡ bracket = ap head (sym same ∙ left-is) in
+    omega only (start, which, c-is)
+
+abbrev InArray : (inner : List ℕ) (items : Value-list) → Type 0
+InArray inner items =
+    ((s : List ℕ) × Space s × (items ≡ Value-list-nil) × (inner ≡ s ++ [ 93 ]))
+    ⊎ ((text : List ℕ) × Items text items × (inner ≡ text ++ [ 93 ]))
+
+in_array : {text : List ℕ} {v : Value} → Json text v → (inner : List ℕ) (items : Value-list) → text ≡ 91 ∷ inner → v ≡ Array items
+    → InArray inner items
+in_array (empty_array {s} space) inner items is v-is = inl (s, space, grind only v-is, ap (drop 1) (sym is))
+in_array (array {text} {items = those} it) inner items is v-is =
+    let same : those ≡ items = grind only v-is in
+    inr (text, subst (Items text) same it, ap (drop 1) (sym is))
+in_array null inner items is v-is = absurd grind
+in_array yes_true inner items is v-is = absurd grind
+in_array no_false inner items is v-is = absurd grind
+in_array (integer _) inner items is v-is = absurd grind
+in_array (real _) inner items is v-is = absurd grind
+in_array (string _) inner items is v-is = absurd grind
+in_array (empty_object _) inner items is v-is = absurd grind
+in_array (object _) inner items is v-is = absurd grind
+
+abbrev InObject : (inner : List ℕ) (members : Value-Object-pair-list) → Type 0
+InObject inner members =
+    ((s : List ℕ) × Space s × (members ≡ Value-Object-pair-list-nil) × (inner ≡ s ++ [ 125 ]))
+    ⊎ ((text : List ℕ) × Members text members × (inner ≡ text ++ [ 125 ]))
+
+in_object : {text : List ℕ} {v : Value} → Json text v → (inner : List ℕ) (members : Value-Object-pair-list) → text ≡ 123 ∷ inner
+    → v ≡ Object members → InObject inner members
+in_object (empty_object {s} space) inner members is v-is = inl (s, space, grind only v-is, ap (drop 1) (sym is))
+in_object (object {text} {members = those} it) inner members is v-is =
+    let same : those ≡ members = grind only v-is in
+    inr (text, subst (Members text) same it, ap (drop 1) (sym is))
+in_object null inner members is v-is = absurd grind
+in_object yes_true inner members is v-is = absurd grind
+in_object no_false inner members is v-is = absurd grind
+in_object (integer _) inner members is v-is = absurd grind
+in_object (real _) inner members is v-is = absurd grind
+in_object (string _) inner members is v-is = absurd grind
+in_object (empty_array _) inner members is v-is = absurd grind
+in_object (array _) inner members is v-is = absurd grind
+
+-- Space and a bracket, which leaves `rest`
+closed : {text left : List ℕ} (s rest : List ℕ) (bracket : ℕ) → (bracket ≡ 93) ⊎ (bracket ≡ 125) → Space s
+    → text ≡ s ++ [ bracket ] ++ rest → After text left Space → StartsWithNoSpace left → left ≡ bracket ∷ rest
+closed s rest bracket which space is used none =
+    skipped s (bracket ∷ rest) used none space (λ it. omega only (which, it)) (is ∙ append_assoc s [ bracket ] rest)
+
+-- An array that doesn't end at once has items.
+some_items : {text left used : List ℕ} (all : List Value) (rest : List ℕ) → Json (91 ∷ used) (Array (Value-list-back all))
+    → text ≡ used ++ rest → After text left Space → StartsWithNoSpace left → Stuck 93 left
+    → (inner : List ℕ) × Items inner (Value-list-back all) × (text ≡ inner ++ [ 93 ] ++ rest)
+some_items {used} all rest json is skip none stuck = elim (in_array json used (Value-list-back all) refl refl) [
+  | inl (s, space, _, used-is) ↦
+      absurd (unstuck stuck (closed s rest 93 (inl refl) space (is ∙ ap (λ u. u ++ rest) used-is) skip none))
+  | inr (inner, items, used-is) ↦ (inner, items, is ∙ ap (λ u. u ++ rest) used-is)
+]
+
+some_members : {text left used : List ℕ} (all : List (List ℕ × Value)) (rest : List ℕ)
+    → Json (123 ∷ used) (Object (Value-Object-pair-list-back all))
+    → text ≡ used ++ rest → After text left Space → StartsWithNoSpace left → Stuck 125 left
+    → (inner : List ℕ) × Members inner (Value-Object-pair-list-back all) × (text ≡ inner ++ [ 125 ] ++ rest)
+some_members {used} all rest json is skip none stuck = elim (in_object json used (Value-Object-pair-list-back all) refl refl) [
+  | inl (s, space, _, used-is) ↦
+      absurd (unstuck stuck (closed s rest 125 (inr refl) space (is ∙ ap (λ u. u ++ rest) used-is) skip none))
+  | inr (inner, members, used-is) ↦ (inner, members, is ∙ ap (λ u. u ++ rest) used-is)
+]
 
 -- ---- Arrays
 
@@ -78,45 +225,18 @@ value-read_items-returns-then-skip_space-eq93-clause-sound known =
       (used ++ [ 93 ], splits ∙ ap (used ++◌) bracket ∙ sym (append_assoc used [ 93 ] _),
         subst (λ l. Json (91 ∷ (used ++ [ 93 ])) (Array (Value-list-back l))) (sym none-yet) (empty_array space)))
 
-starts_item : (all : List Value) → Valid_items (Value-list-back all) → (rest text : List ℕ) → text ≡ render_items (Value-list-back all) ++ [ 93 ] ++ rest
-    → all ≢ [] → (c : ℕ) × (more : List ℕ) × (text ≡ c ∷ more) × Starts c × StartsWithNoSpace text
-starts_item [] _ _ _ _ some = absurd (some refl)
-starts_item (v ∷ []) (v-valid, _) rest text is _ =
-    let (c, more, starts, range) = value_start v v-valid in
-    (c, more ++ [ 93 ] ++ rest, is ∙ ap (λ l. l ++ [ 93 ] ++ rest) starts, range,
-      subst StartsWithNoSpace (sym (is ∙ append_assoc (render v) [ 93 ] rest)) (no_space v v-valid (93 ∷ rest)))
-starts_item (v ∷ w ∷ others) (v-valid, _) rest text is _ =
-    let later = render_items (Value-list-back (w ∷ others)) in
-    let grouped : text ≡ render v ++ (44 ∷ (later ++ [ 93 ] ++ rest)) = is ∙ grind only append_assoc in
-    let (c, more, starts, range) = value_start v v-valid in
-    (c, more ++ (44 ∷ (later ++ [ 93 ] ++ rest)), grouped ∙ ap (λ l. l ++ (44 ∷ (later ++ [ 93 ] ++ rest))) starts, range,
-      subst StartsWithNoSpace (sym grouped) (no_space v v-valid (44 ∷ (later ++ [ 93 ] ++ rest))))
-
 pub value-read_items-returns-then-skip_space-eq93-clause-complete {𝓁} : needs.value-read_items-returns-then-skip_space-eq93-clause-complete-goal {𝓁}
-value-read_items-returns-then-skip_space-eq93-clause-complete known all rest valid deep is =
+value-read_items-returns-then-skip_space-eq93-clause-complete known all used rest json valid deep is =
     let bracket = first_is known.element-value.starts known.middle-rest.ensures.rest known.if-skip_space-eq93.is in
-    by all refl
-  where
-    by : (it : List Value) → it ≡ all → (known.new-items.result ≡ all) × (known.middle-rest.result.now ≡ rest)
-    by [] empty =
-        let bracket = first_is known.element-value.starts known.middle-rest.ensures.rest known.if-skip_space-eq93.is in
-        let text-is : known.args.text.now ≡ 93 ∷ rest = is ∙ ap (λ l. render_items (Value-list-back l) ++ [ 93 ] ++ rest) (sym empty) in
-        let same = known.skip_space.ensures.none (subst StartsWithNoSpace (sym text-is) (λ space. omega only space)) in
-        (known.new-items.ensures.value ∙ empty, ap (drop 1) (sym bracket ∙ same ∙ text-is))
-    by (v ∷ others) full =
-        let (c, more, text-is, range, none) = starts_item all valid rest known.args.text.now is (λ e. grind only (e, full)) in
-        let bracket = first_is known.element-value.starts known.middle-rest.ensures.rest known.if-skip_space-eq93.is in
-        let c-is : c ≡ 93 = grind only (sym text-is ∙ sym (known.skip_space.ensures.none none) ∙ bracket) in
-        absurd (omega only (c-is, range))
-
--- A text that doesn't start with the closing bracket is no empty list.
-not_empty : (c : ℕ) (text after : List ℕ) → (StartsWithNoSpace text → after ≡ text) → ((c ≡ 93) ⊎ (c ≡ 125))
-    → ((length after < 1) ⊎ ((d : ℕ) × (after ≡ d ∷ drop 1 after) × d ≢ c)) → (rest : List ℕ) → text ≢ c ∷ rest
-not_empty c text after none bracket stuck rest is =
-    let same : after ≡ c ∷ rest = none (subst StartsWithNoSpace (sym is) (λ space. omega only (space, bracket))) ∙ is in
-    elim stuck [
-      | inl few ↦ omega only (ap length same, few)
-      | inr (d, starts, other) ↦ other (grind only (sym starts ∙ same))
+    let skip = known.skip_space.ensures.used in
+    let none = known.skip_space.ensures.stops in
+    elim (in_array json used (Value-list-back all) refl refl) [
+      | inl (s, space, none-left, used-is) ↦
+          let same = closed s rest 93 (inl refl) space (is ∙ ap (λ u. u ++ rest) used-is) skip none in
+          (known.new-items.ensures.value ∙ sym (held_nil all (sym none-left)), ap (drop 1) (sym bracket ∙ same))
+      | inr (inner, items, used-is) ↦
+          absurd (not_closed ([ 93 ] ++ rest) 93 (inl refl) (items_begin items)
+            (is ∙ ap (λ u. u ++ rest) used-is ∙ append_assoc inner [ 93 ] rest) skip none bracket)
     ]
 
 pub value-read_items-returns-then-rest-eq93-clause-sound {𝓁} : needs.value-read_items-returns-then-rest-eq93-clause-sound-goal {𝓁}
@@ -132,24 +252,80 @@ value-read_items-returns-then-rest-eq93-clause-sound known =
           (array (build text [ known.in-Ok.field-0.0 ] (last_item item)))))
 
 pub value-read_items-returns-then-rest-eq93-clause-complete {𝓁} : needs.value-read_items-returns-then-rest-eq93-clause-complete-goal {𝓁}
-value-read_items-returns-then-rest-eq93-clause-complete known all rest valid deep is =
+value-read_items-returns-then-rest-eq93-clause-complete known all used rest json valid deep is =
     let (_, _, written) = known.items.invariant in
-    let (more, some, all-is, valid, deep, left-is) = written all rest
-        (λ empty. not_empty 93 known.args.text.now known.skip_space.result.now known.skip_space.ensures.none (inl refl)
-          (elim known.not-then-len-ge1.branch [
+    let (inner, items, whole) = some_items all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
+        (elim known.not-then-len-ge1.branch [
             | inl way ↦ inl way.if-len-ge1.is
             | inr way ↦ inr (way.element-value.value, way.element-value.starts, way.if-skip_space-eq93.is)
-          ]) rest (is ∙ ap (λ l. render_items (Value-list-back l) ++ [ 93 ] ++ rest) empty))
-        valid deep is in
-    let (v, others, tail, more-is, v-valid, v-deep, starts, ends, way) =
-        next_item known.args.levels more rest known.items.left.now some valid deep left-is in
-    let (v-is, rest-is) = if_gives known.in-Ok.is (known.read_spaced.ensures.complete v tail v-valid v-deep starts ends) in
+          ]) in
+    let (more, todo, items, all-is, valid, deep, left-is) = written all inner rest items valid deep whole in
+    let (v, others, one, tail, more-is, item, v-valid, v-deep, starts, ends, way) =
+        next_item known.args.levels more todo rest known.items.left.now items valid deep left-is in
+    let gives = known.read_spaced.ensures.complete v one tail item v-valid v-deep starts ends in
+    let (v-is, rest-is) = if_gives known.in-Ok.is gives in
     let bracket = first_is known.element-rest.starts known.middle-rest-then-rest-eq93.ensures.rest known.if-rest-eq93.is in
     elim way [
       | inl (none-left, tail-is) ↦
           (known.push.ensures.value ∙ grind only (v-is, none-left, more-is, all-is),
             ap (drop 1) (sym bracket ∙ rest-is ∙ tail-is))
-      | inr (_, _, _, tail-is) ↦ absurd (grind only (sym bracket ∙ rest-is ∙ tail-is))
+      | inr (_, _, _, _, tail-is) ↦ absurd (grind only (sym bracket ∙ rest-is ∙ tail-is))
+    ]
+
+pub value-read_items-returns-in-Err-clause-complete {𝓁} : needs.value-read_items-returns-in-Err-clause-complete-goal {𝓁}
+value-read_items-returns-in-Err-clause-complete known all used rest json valid deep is =
+    let (_, _, written) = known.items.invariant in
+    let (inner, items, whole) = some_items all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
+        (elim known.not-then-len-ge1.branch [
+            | inl way ↦ inl way.if-len-ge1.is
+            | inr way ↦ inr (way.element-value.value, way.element-value.starts, way.if-skip_space-eq93.is)
+          ]) in
+    let (more, todo, items, all-is, valid, deep, left-is) = written all inner rest items valid deep whole in
+    let (v, others, one, tail, more-is, item, v-valid, v-deep, starts, ends, way) =
+        next_item known.args.levels more todo rest known.items.left.now items valid deep left-is in
+    let gives = known.read_spaced.ensures.complete v one tail item v-valid v-deep starts ends in
+    impossible known.in-Err.is gives
+
+pub value-read_items-returns-then-len-eq0-clause-complete {𝓁} : needs.value-read_items-returns-then-len-eq0-clause-complete-goal {𝓁}
+value-read_items-returns-then-len-eq0-clause-complete known all used rest json valid deep is =
+    let (_, _, written) = known.items.invariant in
+    let (inner, items, whole) = some_items all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
+        (elim known.not-then-len-ge1.branch [
+            | inl way ↦ inl way.if-len-ge1.is
+            | inr way ↦ inr (way.element-value.value, way.element-value.starts, way.if-skip_space-eq93.is)
+          ]) in
+    let (more, todo, items, all-is, valid, deep, left-is) = written all inner rest items valid deep whole in
+    let (v, others, one, tail, more-is, item, v-valid, v-deep, starts, ends, way) =
+        next_item known.args.levels more todo rest known.items.left.now items valid deep left-is in
+    let gives = known.read_spaced.ensures.complete v one tail item v-valid v-deep starts ends in
+    let (_, rest-is) = if_gives known.in-Ok.is gives in
+    elim way [
+      | inl (_, tail-is) ↦ omega only (ap length (rest-is ∙ tail-is), known.if-len-eq0.is)
+      | inr (_, _, _, _, tail-is) ↦ omega only (ap length (rest-is ∙ tail-is), known.if-len-eq0.is)
+    ]
+
+pub value-read_items-returns-else-len-eq0-clause-complete {𝓁} : needs.value-read_items-returns-else-len-eq0-clause-complete-goal {𝓁}
+value-read_items-returns-else-len-eq0-clause-complete known all used rest json valid deep is =
+    let (_, _, written) = known.items.invariant in
+    let (inner, items, whole) = some_items all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
+        (elim known.not-then-len-ge1.branch [
+            | inl way ↦ inl way.if-len-ge1.is
+            | inr way ↦ inr (way.element-value.value, way.element-value.starts, way.if-skip_space-eq93.is)
+          ]) in
+    let (more, todo, items, all-is, valid, deep, left-is) = written all inner rest items valid deep whole in
+    let (v, others, one, tail, more-is, item, v-valid, v-deep, starts, ends, way) =
+        next_item known.args.levels more todo rest known.items.left.now items valid deep left-is in
+    let gives = known.read_spaced.ensures.complete v one tail item v-valid v-deep starts ends in
+    let (_, rest-is) = if_gives known.in-Ok.is gives in
+    elim way [
+      | inl (_, tail-is) ↦ elim known.not-then-len-ge1-else-len-ge1.branch [
+          | inl few ↦ omega only (ap length (rest-is ∙ tail-is), few.if-len-ge1-else-len-ge1.is)
+          | inr other ↦ other.if-rest-eq93.is (grind only (sym other.element-rest.starts ∙ rest-is ∙ tail-is))
+        ]
+      | inr (_, _, _, _, tail-is) ↦ elim known.not-then-len-ge1-2.branch [
+          | inl few ↦ omega only (ap length (rest-is ∙ tail-is), few.if-len-ge1-2.is)
+          | inr other ↦ other.if-rest-eq44.is (grind only (sym other.element-rest.starts ∙ rest-is ∙ tail-is))
+        ]
     ]
 
 pub value-read_items-items-preserved {𝓁} : needs.value-read_items-items-preserved-goal {𝓁}
@@ -167,15 +343,15 @@ value-read_items-items-preserved known =
               (build (text ++ [ 44 ] ++ inner) (v ∷ more) (more_items item items)))),
       λ more deep. subst (λ l. depth_items (Value-list-back l) ≤ known.args.levels) (sym (pushed more))
         (deeper (v ∷ more) (omega only (item-deep, deep))),
-      λ all rest some valid deep is.
-        let (more, some, all-is, valid, deep, left-is) = written all rest some valid deep is in
-        let (w, others, tail, more-is, w-valid, w-deep, starts, ends, way) =
-            next_item known.args.levels more rest known.items.left.now some valid deep left-is in
-        let (v-is, rest-is) = if_gives known.in-Ok.is (known.read_spaced.ensures.complete w tail w-valid w-deep starts ends) in
+      λ all inner rest items valid deep is.
+        let (more, todo, items, all-is, valid, deep, left-is) = written all inner rest items valid deep is in
+        let (w, others, one, tail, more-is, it, w-valid, w-deep, starts, ends, way) =
+            next_item known.args.levels more todo rest known.items.left.now items valid deep left-is in
+        let (v-is, rest-is) = if_gives known.in-Ok.is (known.read_spaced.ensures.complete w one tail it w-valid w-deep starts ends) in
         elim way [
           | inl (_, tail-is) ↦ absurd (grind only (sym comma ∙ rest-is ∙ tail-is))
-          | inr (more-left, valid, deep, tail-is) ↦
-              (others, more-left, all-is ∙ ap (known.items.items ++◌) (more-is ∙ ap (λ i. i ∷ others) (sym v-is)) ∙ sym (pushed others),
+          | inr (two, later, valid, deep, tail-is) ↦
+              (others, two, later, all-is ∙ ap (known.items.items ++◌) (more-is ∙ ap (λ i. i ∷ others) (sym v-is)) ∙ sym (pushed others),
                 valid, deep, ap (drop 1) (sym comma ∙ rest-is ∙ tail-is))
         ])
 
@@ -190,6 +366,20 @@ value-read_members-returns-then-skip_space-eq125-clause-sound known =
       (used ++ [ 125 ], splits ∙ ap (used ++◌) bracket ∙ sym (append_assoc used [ 125 ] _),
         subst (λ l. Json (123 ∷ (used ++ [ 125 ])) (Object (Value-Object-pair-list-back l))) (sym none-yet) (empty_object space)))
 
+pub value-read_members-returns-then-skip_space-eq125-clause-complete {𝓁} : needs.value-read_members-returns-then-skip_space-eq125-clause-complete-goal {𝓁}
+value-read_members-returns-then-skip_space-eq125-clause-complete known all used rest json valid deep is =
+    let bracket = first_is known.element-value.starts known.middle-rest.ensures.rest known.if-skip_space-eq125.is in
+    let skip = known.skip_space.ensures.used in
+    let none = known.skip_space.ensures.stops in
+    elim (in_object json used (Value-Object-pair-list-back all) refl refl) [
+      | inl (s, space, none-left, used-is) ↦
+          let same = closed s rest 125 (inr refl) space (is ∙ ap (λ u. u ++ rest) used-is) skip none in
+          (known.new-members.ensures.value ∙ sym (held_no_member all (sym none-left)), ap (drop 1) (sym bracket ∙ same))
+      | inr (inner, members, used-is) ↦
+          absurd (not_closed ([ 125 ] ++ rest) 125 (inr refl) (members_begin members)
+            (is ∙ ap (λ u. u ++ rest) used-is ∙ append_assoc inner [ 125 ] rest) skip none bracket)
+    ]
+
 pub value-read_members-returns-then-rest-eq125-clause-sound {𝓁} : needs.value-read_members-returns-then-rest-eq125-clause-sound-goal {𝓁}
 value-read_members-returns-then-rest-eq125-clause-sound known =
     let ((used, splits, build), deeper, _) = known.members.invariant in
@@ -203,81 +393,77 @@ value-read_members-returns-then-rest-eq125-clause-sound known =
           (object (build text [ known.in-Ok.field-0.0 ] (last_member item)))))
 
 pub value-read_members-returns-in-Err-clause-complete {𝓁} : needs.value-read_members-returns-in-Err-clause-complete-goal {𝓁}
-value-read_members-returns-in-Err-clause-complete known all rest valid deep is =
+value-read_members-returns-in-Err-clause-complete known all used rest json valid deep is =
     let (_, _, written) = known.members.invariant in
-    let (more, some, all-is, valid, deep, left-is) = written all rest
-      (λ empty. not_empty 125 known.args.text.now known.skip_space.result.now known.skip_space.ensures.none (inr refl)
+    let (inner, members, whole) = some_members all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
         (elim known.not-then-len-ge1.branch [
-      | inl way ↦ inl way.if-len-ge1.is
-      | inr way ↦ inr (way.element-value.value, way.element-value.starts, way.if-skip_space-eq125.is)
-    ]) rest (is ∙ ap (λ l. render_members (Value-Object-pair-list-back l) ++ [ 125 ] ++ rest) empty))
-      valid deep is in
-    let (key, v, others, tail, more-is, utf8, v-valid, v-deep, starts, ends, way) =
-        next_member known.args.levels more rest known.members.left.now some valid deep left-is in
-    let gives = known.read_member.ensures.complete key v tail utf8 v-valid v-deep starts ends in
+            | inl way ↦ inl way.if-len-ge1.is
+            | inr way ↦ inr (way.element-value.value, way.element-value.starts, way.if-skip_space-eq125.is)
+          ]) in
+    let (more, todo, members, all-is, valid, deep, left-is) = written all inner rest members valid deep whole in
+    let (key, v, others, one, tail, more-is, first, utf8, v-valid, v-deep, starts, ends, way) =
+        next_member known.args.levels more todo rest known.members.left.now members valid deep left-is in
+    let gives = known.read_member.ensures.complete key v one tail first utf8 v-valid v-deep starts ends in
     impossible known.in-Err.is gives
 
 pub value-read_members-returns-then-rest-eq125-clause-complete {𝓁} : needs.value-read_members-returns-then-rest-eq125-clause-complete-goal {𝓁}
-value-read_members-returns-then-rest-eq125-clause-complete known all rest valid deep is =
+value-read_members-returns-then-rest-eq125-clause-complete known all used rest json valid deep is =
     let (_, _, written) = known.members.invariant in
-    let (more, some, all-is, valid, deep, left-is) = written all rest
-      (λ empty. not_empty 125 known.args.text.now known.skip_space.result.now known.skip_space.ensures.none (inr refl)
+    let (inner, members, whole) = some_members all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
         (elim known.not-then-len-ge1.branch [
-      | inl way ↦ inl way.if-len-ge1.is
-      | inr way ↦ inr (way.element-value.value, way.element-value.starts, way.if-skip_space-eq125.is)
-    ]) rest (is ∙ ap (λ l. render_members (Value-Object-pair-list-back l) ++ [ 125 ] ++ rest) empty))
-      valid deep is in
-    let (key, v, others, tail, more-is, utf8, v-valid, v-deep, starts, ends, way) =
-        next_member known.args.levels more rest known.members.left.now some valid deep left-is in
-    let gives = known.read_member.ensures.complete key v tail utf8 v-valid v-deep starts ends in
+            | inl way ↦ inl way.if-len-ge1.is
+            | inr way ↦ inr (way.element-value.value, way.element-value.starts, way.if-skip_space-eq125.is)
+          ]) in
+    let (more, todo, members, all-is, valid, deep, left-is) = written all inner rest members valid deep whole in
+    let (key, v, others, one, tail, more-is, first, utf8, v-valid, v-deep, starts, ends, way) =
+        next_member known.args.levels more todo rest known.members.left.now members valid deep left-is in
+    let gives = known.read_member.ensures.complete key v one tail first utf8 v-valid v-deep starts ends in
     let (member-is, rest-is) = if_gives known.in-Ok.is gives in
     let bracket = first_is known.element-rest.starts known.middle-rest-then-rest-eq125.ensures.rest known.if-rest-eq125.is in
     elim way [
       | inl (none-left, tail-is) ↦
           (known.push.ensures.value ∙ grind only (member-is, none-left, more-is, all-is),
             ap (drop 1) (sym bracket ∙ rest-is ∙ tail-is))
-      | inr (_, _, _, tail-is) ↦ absurd (grind only (sym bracket ∙ rest-is ∙ tail-is))
+      | inr (_, _, _, _, tail-is) ↦ absurd (grind only (sym bracket ∙ rest-is ∙ tail-is))
     ]
 
 pub value-read_members-returns-then-len-eq0-clause-complete {𝓁} : needs.value-read_members-returns-then-len-eq0-clause-complete-goal {𝓁}
-value-read_members-returns-then-len-eq0-clause-complete known all rest valid deep is =
+value-read_members-returns-then-len-eq0-clause-complete known all used rest json valid deep is =
     let (_, _, written) = known.members.invariant in
-    let (more, some, all-is, valid, deep, left-is) = written all rest
-      (λ empty. not_empty 125 known.args.text.now known.skip_space.result.now known.skip_space.ensures.none (inr refl)
+    let (inner, members, whole) = some_members all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
         (elim known.not-then-len-ge1.branch [
-      | inl way ↦ inl way.if-len-ge1.is
-      | inr way ↦ inr (way.element-value.value, way.element-value.starts, way.if-skip_space-eq125.is)
-    ]) rest (is ∙ ap (λ l. render_members (Value-Object-pair-list-back l) ++ [ 125 ] ++ rest) empty))
-      valid deep is in
-    let (key, v, others, tail, more-is, utf8, v-valid, v-deep, starts, ends, way) =
-        next_member known.args.levels more rest known.members.left.now some valid deep left-is in
-    let gives = known.read_member.ensures.complete key v tail utf8 v-valid v-deep starts ends in
+            | inl way ↦ inl way.if-len-ge1.is
+            | inr way ↦ inr (way.element-value.value, way.element-value.starts, way.if-skip_space-eq125.is)
+          ]) in
+    let (more, todo, members, all-is, valid, deep, left-is) = written all inner rest members valid deep whole in
+    let (key, v, others, one, tail, more-is, first, utf8, v-valid, v-deep, starts, ends, way) =
+        next_member known.args.levels more todo rest known.members.left.now members valid deep left-is in
+    let gives = known.read_member.ensures.complete key v one tail first utf8 v-valid v-deep starts ends in
     let (_, rest-is) = if_gives known.in-Ok.is gives in
     elim way [
       | inl (_, tail-is) ↦ omega only (ap length (rest-is ∙ tail-is), known.if-len-eq0.is)
-      | inr (_, _, _, tail-is) ↦ omega only (ap length (rest-is ∙ tail-is), known.if-len-eq0.is)
+      | inr (_, _, _, _, tail-is) ↦ omega only (ap length (rest-is ∙ tail-is), known.if-len-eq0.is)
     ]
 
 pub value-read_members-returns-else-len-eq0-clause-complete {𝓁} : needs.value-read_members-returns-else-len-eq0-clause-complete-goal {𝓁}
-value-read_members-returns-else-len-eq0-clause-complete known all rest valid deep is =
+value-read_members-returns-else-len-eq0-clause-complete known all used rest json valid deep is =
     let (_, _, written) = known.members.invariant in
-    let (more, some, all-is, valid, deep, left-is) = written all rest
-      (λ empty. not_empty 125 known.args.text.now known.skip_space.result.now known.skip_space.ensures.none (inr refl)
+    let (inner, members, whole) = some_members all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
         (elim known.not-then-len-ge1.branch [
-      | inl way ↦ inl way.if-len-ge1.is
-      | inr way ↦ inr (way.element-value.value, way.element-value.starts, way.if-skip_space-eq125.is)
-    ]) rest (is ∙ ap (λ l. render_members (Value-Object-pair-list-back l) ++ [ 125 ] ++ rest) empty))
-      valid deep is in
-    let (key, v, others, tail, more-is, utf8, v-valid, v-deep, starts, ends, way) =
-        next_member known.args.levels more rest known.members.left.now some valid deep left-is in
-    let gives = known.read_member.ensures.complete key v tail utf8 v-valid v-deep starts ends in
+            | inl way ↦ inl way.if-len-ge1.is
+            | inr way ↦ inr (way.element-value.value, way.element-value.starts, way.if-skip_space-eq125.is)
+          ]) in
+    let (more, todo, members, all-is, valid, deep, left-is) = written all inner rest members valid deep whole in
+    let (key, v, others, one, tail, more-is, first, utf8, v-valid, v-deep, starts, ends, way) =
+        next_member known.args.levels more todo rest known.members.left.now members valid deep left-is in
+    let gives = known.read_member.ensures.complete key v one tail first utf8 v-valid v-deep starts ends in
     let (_, rest-is) = if_gives known.in-Ok.is gives in
     elim way [
       | inl (_, tail-is) ↦ elim known.not-then-len-ge1-else-len-ge1.branch [
           | inl few ↦ omega only (ap length (rest-is ∙ tail-is), few.if-len-ge1-else-len-ge1.is)
           | inr other ↦ other.if-rest-eq125.is (grind only (sym other.element-rest.starts ∙ rest-is ∙ tail-is))
         ]
-      | inr (_, _, _, tail-is) ↦ elim known.not-then-len-ge1-2.branch [
+      | inr (_, _, _, _, tail-is) ↦ elim known.not-then-len-ge1-2.branch [
           | inl few ↦ omega only (ap length (rest-is ∙ tail-is), few.if-len-ge1-2.is)
           | inr other ↦ other.if-rest-eq44.is (grind only (sym other.element-rest.starts ∙ rest-is ∙ tail-is))
         ]
@@ -298,23 +484,38 @@ value-read_members-members-preserved known =
               (build (text ++ [ 44 ] ++ inner) (new ∷ more) (more_members item items)))),
       λ more deep. subst (λ l. depth_members (Value-Object-pair-list-back l) ≤ known.args.levels) (sym (pushed more))
         (deeper (new ∷ more) (omega only (item-deep, deep))),
-      λ all rest some valid deep is.
-        let (more, some, all-is, valid, deep, left-is) = written all rest some valid deep is in
-        let (key, v, others, tail, more-is, utf8, v-valid, v-deep, starts, ends, way) =
-            next_member known.args.levels more rest known.members.left.now some valid deep left-is in
-        let (member-is, rest-is) = if_gives known.in-Ok.is (known.read_member.ensures.complete key v tail utf8 v-valid v-deep starts ends) in
+      λ all inner rest members valid deep is.
+        let (more, todo, members, all-is, valid, deep, left-is) = written all inner rest members valid deep is in
+        let (key, v, others, one, tail, more-is, it, utf8, v-valid, v-deep, starts, ends, way) =
+            next_member known.args.levels more todo rest known.members.left.now members valid deep left-is in
+        let (member-is, rest-is) = if_gives known.in-Ok.is (known.read_member.ensures.complete key v one tail it utf8 v-valid v-deep starts ends) in
         elim way [
           | inl (_, tail-is) ↦ absurd (grind only (sym comma ∙ rest-is ∙ tail-is))
-          | inr (more-left, valid, deep, tail-is) ↦
-              (others, more-left, all-is ∙ ap (known.members.members ++◌) (more-is ∙ ap (λ i. i ∷ others) (sym member-is)) ∙ sym (pushed others),
+          | inr (two, later, valid, deep, tail-is) ↦
+              (others, two, later, all-is ∙ ap (known.members.members ++◌) (more-is ∙ ap (λ i. i ∷ others) (sym member-is)) ∙ sym (pushed others),
                 valid, deep, ap (drop 1) (sym comma ∙ rest-is ∙ tail-is))
         ])
 
 -- ---- The whole text
 
+pub parse-returns-clause-accepts {𝓁} : needs.parse-returns-clause-accepts-goal {𝓁}
+parse-returns-clause-accepts known v json valid deep =
+    let gives = known.read_spaced.ensures.complete v known.args.text.now [] json valid deep (sym (append-nil known.args.text.now)) tt in
+    elim known.match-read_spaced.branch [
+      | inl way ↦
+          let (v-is, rest-is) = if_gives way.in-Ok.is gives in
+          elim way.if-len-ge1.branch [
+            | inl more ↦ absurd (omega only (ap length rest-is, more.if-len-ge1.is))
+            | inr end ↦ way.value-2-is ∙ end.value-2-is ∙ ap Ok v-is
+          ]
+      | inr way ↦ absurd (impossible way.in-Err.is gives)
+    ]
+
+-- What the writer gives is JSON, so that is accepted too.
 pub parse-returns-clause-complete {𝓁} : needs.parse-returns-clause-complete-goal {𝓁}
 parse-returns-clause-complete known v valid deep is =
-    let gives = known.read_spaced.ensures.complete v [] valid deep (is ∙ sym (append-nil (render v))) _ in
+    let json : Spaced known.args.text.now v = subst (λ t. Spaced t v) (sym is) (written_spaced v valid) in
+    let gives = known.read_spaced.ensures.complete v known.args.text.now [] json valid deep (sym (append-nil known.args.text.now)) tt in
     elim known.match-read_spaced.branch [
       | inl way ↦
           let (v-is, rest-is) = if_gives way.in-Ok.is gives in

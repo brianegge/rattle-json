@@ -4,7 +4,6 @@ use crate::error::{Failure, Problem};
 use cache::{Cache, Fnv};
 
 ghost { from Rattle.core.specs.Text.Utf8 use IsUtf8 };
-ghost { from Rattle.value.specs use escape, escape_all };
 ghost { from Rattle.value.specs.Grammar use Char, Chars, HexDigit };
 
 /// Reads what follows a string's first quote, up to and with its last.
@@ -14,7 +13,7 @@ pub(crate) fn read_string(text: &[u8]) -> Result<(String, &[u8]), Failure>
           (inner : List ℕ) × (used ≡ inner ++ [ 34 ]) × Chars inner it.0
     }
     ensures complete {
-        (s rest : List ℕ) → IsUtf8 s → text.now ≡ escape_all s ++ [ 34 ] ++ rest
+        (inner s rest : List ℕ) → Chars inner s → IsUtf8 s → text.now ≡ inner ++ [ 34 ] ++ rest
         → specs.Gives result λ it. (it.0 ≡ s) × (it.1.now ≡ rest)
     }
 {
@@ -35,7 +34,7 @@ pub(crate) fn read_key<'a>(keys: &mut Cache<Fnv>, text: &'a [u8]) -> Result<(Str
           (inner : List ℕ) × (used ≡ inner ++ [ 34 ]) × Chars inner it.0
     }
     ensures complete {
-        (s rest : List ℕ) → IsUtf8 s → text.now ≡ escape_all s ++ [ 34 ] ++ rest
+        (inner s rest : List ℕ) → Chars inner s → IsUtf8 s → text.now ≡ inner ++ [ 34 ] ++ rest
         → specs.Gives result λ it. (it.0 ≡ s) × (it.1.now ≡ rest)
     }
 {
@@ -56,7 +55,7 @@ fn read_chars(text: &[u8]) -> Result<(Vec<u8>, &[u8]), Failure>
           (inner : List ℕ) × (used ≡ inner ++ [ 34 ]) × Chars inner it.0
     }
     ensures complete {
-        (s rest : List ℕ) → text.now ≡ escape_all s ++ [ 34 ] ++ rest
+        (inner s rest : List ℕ) → Chars inner s → text.now ≡ inner ++ [ 34 ] ++ rest
         → specs.Gives result λ it. (it.0 ≡ s) × (it.1.now ≡ rest)
     }
 {
@@ -90,8 +89,8 @@ fn read_escape<'a>(text: &'a [u8], out: &mut Vec<u8>) -> Result<&'a [u8], Failur
           (meaning : List ℕ) × (out.new ≡ out.old ++ meaning) × Char (92 ∷ used) meaning
     }
     ensures complete {
-        (c : ℕ) (rest : List ℕ) → 92 ∷ text.now ≡ escape c ++ rest → c < 32 ⊎ c ≡ 34 ⊎ c ≡ 92
-        → specs.Gives result λ it. (it.now ≡ rest) × (out.new ≡ out.old ++ [ c ])
+        (used meaning rest : List ℕ) → Char (92 ∷ used) meaning → text.now ≡ used ++ rest
+        → specs.Gives result λ it. (it.now ≡ rest) × (out.new ≡ out.old ++ meaning)
     }
 {
     let [letter, rest @ ..] = text else {
@@ -120,8 +119,8 @@ fn read_unicode<'a>(text: &'a [u8], out: &mut Vec<u8>) -> Result<&'a [u8], Failu
           (meaning : List ℕ) × (out.new ≡ out.old ++ meaning) × Char (92 ∷ 117 ∷ used) meaning
     }
     ensures complete {
-        (digits rest : List ℕ) (c : ℕ) → specs.Hex4 digits c → c < 128 → text.now ≡ digits ++ rest
-        → specs.Gives result λ it. (it.now ≡ rest) × (out.new ≡ out.old ++ [ c ])
+        (used meaning rest : List ℕ) → Char (92 ∷ 117 ∷ used) meaning → text.now ≡ used ++ rest
+        → specs.Gives result λ it. (it.now ≡ rest) × (out.new ≡ out.old ++ meaning)
     }
 {
     let (unit, rest) = match read_hex4(text) {

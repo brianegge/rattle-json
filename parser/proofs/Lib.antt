@@ -4,9 +4,13 @@ pub mod Lists
 pub mod Numbers
 pub mod Strings
 pub mod Values
+pub mod Written
 from Rattle.core.specs.Lemmas.Auto use auto
 pub from Rattle.parser.crate.proofs.Lists use
-    parse-returns-clause-complete, parse-returns-clause-sound, value-read_items-items-preserved,
+    parse-returns-clause-accepts, parse-returns-clause-complete, parse-returns-clause-sound,
+    value-read_items-items-preserved, value-read_items-returns-else-len-eq0-clause-complete,
+    value-read_items-returns-in-Err-clause-complete,
+    value-read_items-returns-then-len-eq0-clause-complete,
     value-read_items-returns-then-rest-eq93-clause-complete,
     value-read_items-returns-then-rest-eq93-clause-sound,
     value-read_items-returns-then-skip_space-eq93-clause-complete,
@@ -16,6 +20,7 @@ pub from Rattle.parser.crate.proofs.Lists use
     value-read_members-returns-then-len-eq0-clause-complete,
     value-read_members-returns-then-rest-eq125-clause-complete,
     value-read_members-returns-then-rest-eq125-clause-sound,
+    value-read_members-returns-then-skip_space-eq125-clause-complete,
     value-read_members-returns-then-skip_space-eq125-clause-sound
 pub from Rattle.parser.crate.proofs.Numbers use
     number-read_number-returns-clause-complete, number-read_number-returns-clause-sound,
@@ -31,13 +36,23 @@ pub from Rattle.parser.crate.proofs.Strings use
     string-read_chars-chars-preserved, string-read_chars-returns-in-Err-clause-complete,
     string-read_chars-returns-in_34-clause-complete, string-read_chars-returns-in_34-clause-sound,
     string-read_chars-returns-then-c-lt32-clause-complete, string-read_escape-returns-clause-sound,
-    string-read_escape-returns-in_117-clause-complete, string-read_hex4-returns-clause-complete,
-    string-read_hex4-returns-in-Some-clause-complete, string-read_hex4-returns-in-Some-clause-sound,
-    string-read_unicode-returns-clause-sound, string-read_unicode-returns-then-unit-clause-sound
+    string-read_hex4-returns-clause-complete, string-read_hex4-returns-in-Some-clause-complete,
+    string-read_hex4-returns-in-Some-clause-sound, string-read_unicode-returns-clause-complete,
+    string-read_unicode-returns-clause-sound,
+    string-read_unicode-returns-else-from_u32-2-clause-complete,
+    string-read_unicode-returns-else-from_u32-clause-complete,
+    string-read_unicode-returns-in-Err-2-clause-complete,
+    string-read_unicode-returns-in-Err-clause-complete,
+    string-read_unicode-returns-then-low-clause-complete,
+    string-read_unicode-returns-then-unit-clause-complete,
+    string-read_unicode-returns-then-unit-clause-sound
 pub from Rattle.parser.crate.proofs.Values use
-    value-read_member-returns-clause-sound, value-read_spaced-returns-clause-complete,
-    value-read_spaced-returns-clause-sound, value-read_value-returns-clause-sound,
-    value-read_value-returns-else-len-ge1-clause-complete,
+    value-read_member-returns-clause-complete, value-read_member-returns-clause-sound,
+    value-read_member-returns-else-len-eq0-clause-complete,
+    value-read_member-returns-in-Err-clause-complete,
+    value-read_member-returns-then-len-eq0-clause-complete,
+    value-read_spaced-returns-clause-complete, value-read_spaced-returns-clause-sound,
+    value-read_value-returns-clause-sound, value-read_value-returns-else-len-ge1-clause-complete,
     value-read_value-returns-in-Some-2-clause-complete,
     value-read_value-returns-in-Some-2-clause-sound,
     value-read_value-returns-in-Some-3-clause-complete,

@@ -8,7 +8,7 @@ use crate::string::{read_key, read_string};
 use cache::{Cache, Fnv};
 use value::Value;
 
-ghost { from Rattle.value.specs use Valid, Valid_items, Valid_members, depth, depth_items, depth_members, render, render_items, render_members };
+ghost { from Rattle.value.specs use Valid, Valid_items, Valid_members, depth, depth_items, depth_members };
 ghost { from Rattle.value.specs.Grammar use Items, Json, Member, Members, Space, Spaced };
 ghost { from Rattle.value.types use Array, Object, Value, Value-list-back as items_of, Value-Object-pair-list-back as members_of };
 
@@ -18,7 +18,8 @@ pub(crate) fn read_spaced<'a>(keys: &mut Cache<Fnv>, text: &'a [u8], levels: usi
         specs.IfOk result λ it. depth it.0 ≤ levels × specs.After text.now it.1.now λ used. Spaced used it.0
     }
     ensures complete {
-        (v : Value) (rest : List ℕ) → Valid v → depth v ≤ levels → text.now ≡ render v ++ rest → specs.Ends rest
+        (v : Value) (used rest : List ℕ) → Spaced used v → Valid v → depth v ≤ levels → text.now ≡ used ++ rest
+        → specs.Ends rest
         → specs.Gives result λ it. (it.0 ≡ v) × (it.1.now ≡ rest)
     }
 {
@@ -33,7 +34,8 @@ fn read_value<'a>(keys: &mut Cache<Fnv>, text: &'a [u8], levels: usize) -> Resul
         specs.IfOk result λ it. depth it.0 ≤ levels × specs.After text.now it.1.now λ used. Json used it.0
     }
     ensures complete {
-        (v : Value) (rest : List ℕ) → Valid v → depth v ≤ levels → text.now ≡ render v ++ rest → specs.Ends rest
+        (v : Value) (used rest : List ℕ) → Json used v → Valid v → depth v ≤ levels → text.now ≡ used ++ rest
+        → specs.Stops rest
         → specs.Gives result λ it. (it.0 ≡ v) × (it.1.now ≡ rest)
     }
 {
@@ -83,8 +85,8 @@ fn read_items<'a>(keys: &mut Cache<Fnv>, text: &'a [u8], levels: usize) -> Resul
           × specs.After text.now it.1.now λ used. Json (91 ∷ used) (Array (items_of it.0))
     }
     ensures complete {
-        (items : List Value) (rest : List ℕ) → Valid_items (items_of items) → depth_items (items_of items) ≤ levels
-        → text.now ≡ render_items (items_of items) ++ [ 93 ] ++ rest
+        (items : List Value) (used rest : List ℕ) → Json (91 ∷ used) (Array (items_of items))
+        → Valid_items (items_of items) → depth_items (items_of items) ≤ levels → text.now ≡ used ++ rest
         → specs.Gives result λ it. (it.0 ≡ items) × (it.1.now ≡ rest)
     }
 {
@@ -115,9 +117,8 @@ fn read_members<'a>(keys: &mut Cache<Fnv>, text: &'a [u8], levels: usize) -> Res
           × specs.After text.now it.1.now λ used. Json (123 ∷ used) (Object (members_of it.0))
     }
     ensures complete {
-        (members : List (List ℕ × Value)) (rest : List ℕ) → Valid_members (members_of members)
-        → depth_members (members_of members) ≤ levels
-        → text.now ≡ render_members (members_of members) ++ [ 125 ] ++ rest
+        (members : List (List ℕ × Value)) (used rest : List ℕ) → Json (123 ∷ used) (Object (members_of members))
+        → Valid_members (members_of members) → depth_members (members_of members) ≤ levels → text.now ≡ used ++ rest
         → specs.Gives result λ it. (it.0 ≡ members) × (it.1.now ≡ rest)
     }
 {
@@ -147,8 +148,8 @@ fn read_member<'a>(keys: &mut Cache<Fnv>, text: &'a [u8], levels: usize) -> Resu
         specs.IfOk result λ it. depth it.0.1 ≤ levels × specs.After text.now it.1.now λ used. Member used it.0.0 it.0.1
     }
     ensures complete {
-        (key : List ℕ) (v : Value) (rest : List ℕ) → specs.IsUtf8 key → Valid v → depth v ≤ levels
-        → text.now ≡ specs.quoted key ++ [ 58 ] ++ render v ++ rest → specs.Ends rest
+        (key : List ℕ) (v : Value) (used rest : List ℕ) → Member used key v → specs.IsUtf8 key → Valid v
+        → depth v ≤ levels → text.now ≡ used ++ rest → specs.Ends rest
         → specs.Gives result λ it. (it.0 ≡ (key, v)) × (it.1.now ≡ rest)
     }
 {
@@ -194,7 +195,7 @@ fn skip_word<'a>(text: &'a [u8], word: &[u8]) -> Option<&'a [u8]>
 /// Space, tab, line feed and carriage return.
 fn skip_space(text: &[u8]) -> &[u8]
     ensures used { specs.After text.now result.now Space }
-    ensures none { specs.StartsWithNoSpace text.now → result.now ≡ text.now }
+    ensures stops { specs.StartsWithNoSpace result.now }
 {
     let mut left = text;
     'spaces: while let [b' ' | b'\t' | b'\n' | b'\r', rest @ ..] = left {

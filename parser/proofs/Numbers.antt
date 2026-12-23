@@ -1,33 +1,31 @@
--- The number reader takes exactly a number of the grammar, and reads back the ones that were written.
+-- The number reader takes exactly a number of the grammar.
 from RattleGenerated.Prelude use ThisTarget
 mod Numbers ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral, reads_integer
 from Rattle.core.specs.Lemmas.Text.Characters use utf8_of_ascii
-from Rattle.core.specs.Numbers.Decimal use
-    AreDigits, IsNumeral, ReadsAsInteger, digit, of_integer, of_natural, value_after
+from Rattle.core.specs.Numbers.Decimal use AreDigits, IsNumeral, ReadsAsInteger
 from Rattle.core.specs.Numbers.F64.Plain use is_finite
 from Rattle.core.specs.Numbers.FloatText use binary64, float_of, without_sign
 from Rattle.core.specs.Text.Str use IsAscii
 from Rattle.core.specs.Text.Utf8 use IsUtf8
-from Rattle.floats.specs use Exponent, Finite, Fraction, IsReal, shown
+from Rattle.floats.specs use Exponent, Fraction, IsReal, Real
 from Rattle.floats.specs.Lemmas.Layout use digit_first
-from Rattle.floats.specs.Lemmas.Shown use only_zero, shown_is, shown_reads
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
 use Rattle.parser.crate.needs as needs
 from Rattle.parser.crate.proofs.Strings use if_gives, if_ok, impossible, so_gives, so_ok, unless_ok
 from Rattle.parser.specs use
-    After, Ends, GivesSome, IfSome, IsNumber, IsNumeric, NoDigit, NoPoint, Unsigned
-from Rattle.value.specs use Valid, render
-from Rattle.value.specs.Grammar use Integer, integer, real
-from Rattle.value.types use Array, Bool as Boolean, Float as Floating, Int, Null, Object, Str, Value
+    GivesSome, IfSome, IsNumber, IsNumeric, NoDigit, NoPoint, Stops, Unsigned
+from Rattle.value.specs use Valid
+from Rattle.value.specs.Grammar use
+    Integer, Json, array, empty_array, empty_object, integer, no_false, null, object, real,
+    string, yes_true
+from Rattle.value.types use Float as Floating, Int, Value
 from RattleIeee.Float use Float
 from RattleIntegers.Integer use negsuc, pos, ℤ, ◌+ℤ◌, ◌≤ℤ◌
 from native.Bool use ltb
 from native.List use drop, length, length-append, take
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], append_cancel_right, append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Bool use Bool, false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
 from std.Option use some as just
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
@@ -48,7 +46,7 @@ one_split (c ∷ one) (d ∷ two) rest left (_, are-1) (_, are-2) none-1 none-2 
     let later = one_split one two rest left are-1 are-2 none-1 none-2 grind in
     (grind, later.1)
 
-ends_no_digit : (rest : List ℕ) → Ends rest → NoDigit rest
+ends_no_digit : (rest : List ℕ) → Stops rest → NoDigit rest
 ends_no_digit [] _ = _
 ends_no_digit (c ∷ _) ends = omega
 
@@ -128,7 +126,7 @@ accepted {P} {Q} is holds = subst (λ r. elim r [ Ok text ↦ P text | Err _ ↦
 
 -- ---- What a number starts with, part by part
 
-exponent_starts : (exponent rest : List ℕ) → (exponent ≡ []) ⊎ Exponent exponent → Ends rest
+exponent_starts : (exponent rest : List ℕ) → (exponent ≡ []) ⊎ Exponent exponent → Stops rest
     → NoDigit (exponent ++ rest) × NoPoint (exponent ++ rest)
 exponent_starts exponent [] (inl none) _ = rw none (tt, tt)
 exponent_starts exponent (c ∷ _) (inl none) ends = rw none (omega only ends, λ same. omega only (ends, same))
@@ -288,8 +286,8 @@ number-skip_exponent-returns-clause-complete known used rest which is ends =
       grind only (known.element-text.starts, known.middle-signed.ensures.rest) in
     elim which [
       | inl none ↦
-          let bad : Ends (mark ∷ known.middle-signed.result.now) =
-            subst Ends (ap (λ u. u ++ rest) (sym none) ∙ sym is ∙ text-is) ends in
+          let bad : Stops (mark ∷ known.middle-signed.result.now) =
+            subst Stops (ap (λ u. u ++ rest) (sym none) ∙ sym is ∙ text-is) ends in
           elim known.after-if-text-eq101.branch [
             | inl it ↦ absurd (omega only (bad, it.if-text-eq101.is))
             | inr it ↦ absurd (omega only (bad, it.if-text-eq69.is))
@@ -319,7 +317,7 @@ after_whole : (text digits d left used rest sign whole fraction exponent : List 
     → AreDigits whole
     → (fraction ≡ []) ⊎ Fraction fraction
     → (exponent ≡ []) ⊎ Exponent exponent
-    → Ends rest
+    → Stops rest
     → Unsigned text digits
     → digits ≡ d ++ left
     → AreDigits d
@@ -489,41 +487,64 @@ number_start text (sign, c ∷ whole, fraction, exponent, is, inl positive, fill
 number_start text (sign, c ∷ whole, fraction, exponent, is, inr negative, filled, _, _, _, _, _) =
     (45, (c ∷ whole) ++ fraction ++ exponent, is ∙ ap (λ s. s ++ (c ∷ whole) ++ fraction ++ exponent) negative, inl refl)
 
+pub integer_start : {text : List ℕ} {n : ℤ} → Integer text n
+    → (c : ℕ) × (more : List ℕ) × (text ≡ c ∷ more) × ((c ≡ 45) ⊎ (48 ≤ c × c ≤ 57))
+integer_start ([], size, (filled, _, _), _, _) = absurd (filled refl)
+integer_start (c ∷ more, size, (_, (digit-is, _), _), _, inl (is, _)) = (c, more, is, inr (omega only digit-is))
+integer_start (c ∷ more, size, _, _, inr (is, _)) = (45, c ∷ more, is, inl refl)
+
 abbrev is_float : Value → Bool
 is_float (Floating _) = true
 is_float _ = false
 
--- Every number that is written is a number of the grammar.
-written_number : (v : Value) → IsNumeric v → Valid v → IsNumber (render v) (is_float v)
-written_number (Int (pos n)) _ _ =
-    let numeral = is_numeral n in
-    ([], of_natural n, [], [], grind only append-nil, inl refl, numeral.0, numeral.1, only_zero n n omega,
-      inl refl, inl refl, inl (refl, refl, refl))
-written_number (Int (negsuc n)) _ _ =
-    let numeral = is_numeral (suc n) in
-    ([ 45 ], of_natural (suc n), [], [], grind only append-nil, inr refl, numeral.0, numeral.1, only_zero (suc n) (suc n) omega,
-      inl refl, inl refl, inl (refl, refl, refl))
-written_number (Floating x) _ (held, finite) = real_number (shown x) (shown_is x held finite)
-written_number Null never _ = absurd never
-written_number (Boolean _) never _ = absurd never
-written_number (Str _) never _ = absurd never
-written_number (Array _) never _ = absurd never
-written_number (Object _) never _ = absurd never
+-- What the grammar says of a number
+abbrev Meaning : (used : List ℕ) → Value → Type 0
+Meaning used v = ((n : ℤ) × (v ≡ Int n) × Integer used n) ⊎ ((x : Float) × (v ≡ Floating x) × Real used x)
+
+meaning_of : {used : List ℕ} {v : Value} → Json used v → IsNumeric v → Meaning used v
+meaning_of (integer {n} it) _ = inl (n, refl, it)
+meaning_of (real {x} it) _ = inr (x, refl, it)
+meaning_of null never = absurd never
+meaning_of yes_true never = absurd never
+meaning_of no_false never = absurd never
+meaning_of (string _) never = absurd never
+meaning_of (empty_array _) never = absurd never
+meaning_of (array _) never = absurd never
+meaning_of (empty_object _) never = absurd never
+meaning_of (object _) never = absurd never
+
+integer_number : (text : List ℕ) (n : ℤ) → Integer text n → IsNumber text false
+integer_number text n (digits, size, (filled, are, _), no-zero, inl (is, _)) =
+    ([], digits, [], [], is ∙ grind only append-nil, inl refl, filled, are, no-zero, inl refl, inl refl, inl (refl, refl, refl))
+integer_number text n (digits, size, (filled, are, _), no-zero, inr (is, _)) =
+    ([ 45 ], digits, [], [], is ∙ grind only append-nil, inr refl, filled, are, no-zero, inl refl, inl refl, inl (refl, refl, refl))
+
+number_of : (used : List ℕ) (v : Value) → Meaning used v → IsNumber used (is_float v)
+number_of used v (inl (n, v-is, it)) = subst (λ w. IsNumber used (is_float w)) (sym v-is) (integer_number used n it)
+number_of used v (inr (x, v-is, (it, _, _))) = subst (λ w. IsNumber used (is_float w)) (sym v-is) (real_number used it)
+
+-- `parse` accepts every integer of the grammar that fits.
+as_read : (text : List ℕ) (n : ℤ) → Integer text n → negsuc (2 ^ 63 - 1) ≤ℤ n → n ≤ℤ pos (2 ^ 63 - 1)
+    → ReadsAsInteger (2 ^ 63 - 1) text n
+as_read text n (digits, size, (filled, are, size-is), _, inl (is, n-is)) low high =
+    (size, inl (inl (subst (λ t. IsNumeral t size) (sym is) (filled, are, size-is)), grind only (n-is, high), n-is))
+as_read text n (digits, size, (filled, are, size-is), _, inr (is, n-is)) low high =
+    (size, inr ((digits, is, (filled, are, size-is)), grind only (n-is, low), n-is))
 
 pub number-read_number-returns-in-Err-clause-complete {𝓁} : needs.number-read_number-returns-in-Err-clause-complete-goal {𝓁}
-number-read_number-returns-in-Err-clause-complete known v rest numeric valid is ends =
+number-read_number-returns-in-Err-clause-complete known v used rest numeric json valid is ends =
     impossible known.in-Err.is
-      (known.skip_number.ensures.complete (render v) rest (is_float v) (written_number v numeric valid) is ends)
+      (known.skip_number.ensures.complete used rest (is_float v) (number_of used v (meaning_of json numeric)) is ends)
 
 pub number-read_number-returns-else-from_utf8-clause-complete {𝓁} : needs.number-read_number-returns-else-from_utf8-clause-complete-goal {𝓁}
-number-read_number-returns-else-from_utf8-clause-complete known v rest numeric valid is ends =
+number-read_number-returns-else-from_utf8-clause-complete known v used rest numeric json valid is ends =
     let left = known.in-Ok.field-0.1.now in
-    let (used, splits, number) = if_ok known.in-Ok.is known.skip_number.ensures.sound in
-    let part-is : known.index.result.now ≡ used =
+    let (part, splits, number) = if_ok known.in-Ok.is known.skip_number.ensures.sound in
+    let part-is : known.index.result.now ≡ part =
       grind only (known.index.ensures, known.len-2.ensures.value, known.len-3.ensures.value)
-        ∙ ap (λ t. take (length t - length left) t) splits ∙ take_front used left in
+        ∙ ap (λ t. take (length t - length left) t) splits ∙ take_front part left in
     absurd (refused known.in-Err-from_utf8.is known.from_utf8-used.ensures.value
-      (subst IsUtf8 (sym part-is) (number_utf8 used known.in-Ok.field-0.0 number)))
+      (subst IsUtf8 (sym part-is) (number_utf8 part known.in-Ok.field-0.0 number)))
 
 pub number-read_number-returns-clause-sound {𝓁} : needs.number-read_number-returns-clause-sound-goal {𝓁}
 number-read_number-returns-clause-sound known =
@@ -559,33 +580,26 @@ number-read_number-returns-clause-sound known =
         ]
     ]
 
-which_number : (v : Value) → IsNumeric v → ((n : ℤ) × (v ≡ Int n)) ⊎ ((x : Float) × (v ≡ Floating x))
-which_number (Int n) _ = inl (n, refl)
-which_number (Floating x) _ = inr (x, refl)
-which_number Null never = absurd never
-which_number (Boolean _) never = absurd never
-which_number (Str _) never = absurd never
-which_number (Array _) never = absurd never
-which_number (Object _) never = absurd never
-
 pub number-read_number-returns-clause-complete {𝓁} : needs.number-read_number-returns-clause-complete-goal {𝓁}
-number-read_number-returns-clause-complete known v rest numeric valid is ends =
+number-read_number-returns-clause-complete known v used rest numeric json valid is ends =
+    let means = meaning_of json numeric in
     let left = known.in-Ok.field-0.1.now in
     let (kind, left-is) = if_gives known.in-Ok.is
-        (known.skip_number.ensures.complete (render v) rest (is_float v) (written_number v numeric valid) is ends) in
-    let part-is : known.index.result.now ≡ render v =
+        (known.skip_number.ensures.complete used rest (is_float v) (number_of used v (meaning_of json numeric)) is ends) in
+    let part-is : known.index.result.now ≡ used =
       grind only (known.index.ensures, known.len-2.ensures.value, known.len-3.ensures.value)
-        ∙ ap (λ t. take (length t - length left) t) (is ∙ ap (λ l. render v ++ l) (sym left-is)) ∙ take_front (render v) left in
+        ∙ ap (λ t. take (length t - length left) t) (is ∙ ap (λ l. used ++ l) (sym left-is)) ∙ take_front used left in
     let (_, read-is) = accepted known.in-Ok-from_utf8.is known.from_utf8-used.ensures.value in
-    let same : known.in-Ok-from_utf8.field-0.now ≡ render v = read-is ∙ part-is in
-    elim (which_number v numeric) [
-      | inl (n, v-is) ↦
+    let same : known.in-Ok-from_utf8.field-0.now ≡ used = read-is ∙ part-is in
+    elim means [
+      | inl (n, v-is, number) ↦
           let plain : known.in-Ok.field-0.0 ≡ false = kind ∙ ap is_float v-is in
           let range = subst Valid v-is valid in
           elim known.if-is_real.branch [
             | inl way ↦ absurd (cc only (way.if-is_real.is, plain))
             | inr way ↦
-                let gives = reads_integer way.parse-else-is_real.ensures.value n (same ∙ ap render v-is) range.0 range.1 in
+                let gives = (way.parse-else-is_real.ensures.value n).1
+                    (subst (λ t. ReadsAsInteger (2 ^ 63 - 1) t n) (sym same) (as_read used n number range.0 range.1)) in
                 elim way.match-parse-else-is_real.branch [
                   | inl read ↦
                       let n-is : read.in-Ok-parse-2.field-0 ≡ n = grind only (read.in-Ok-parse-2.is, gives) in
@@ -593,14 +607,13 @@ number-read_number-returns-clause-complete known v rest numeric valid is ends =
                   | inr failed ↦ absurd (grind only (failed.in-Err-parse-2.is, gives))
                 ]
           ]
-      | inr (x, v-is) ↦
+      | inr (x, v-is, (_, nearest, finite)) ↦
           let floating : known.in-Ok.field-0.0 ≡ true = kind ∙ ap is_float v-is in
-          let (held, finite) = subst Valid v-is valid in
           elim known.if-is_real.branch [
             | inr way ↦ absurd (cc only (way.if-is_real.is, floating))
             | inl way ↦
                 let gives = (way.parse.ensures.value x).1
-                    (ap (float_of binary64) (same ∙ ap render v-is) ∙ shown_reads x held finite) in
+                    (ap (float_of binary64) same ∙ nearest) in
                 elim way.match-parse.branch [
                   | inl read ↦
                       let x-is : read.in-Ok-parse.field-0 ≡ x = grind only (read.in-Ok-parse.is, gives) in

@@ -1,54 +1,76 @@
 -- How the text of a string starts, and that each way of reading it follows a rule of the grammar.
 from RattleGenerated.Prelude use ThisTarget
 mod Strings ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
-from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.core.specs.Text.Utf8 use IsScalar, IsUtf8, encode
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Text.Utf8 use IsScalar, encode
 use Rattle.parser.crate.needs as needs
 from Rattle.parser.specs use After, Gives, Hex4, IfOk
-from Rattle.value.specs use escape, escape_all, hex_digit
 from Rattle.value.specs.Grammar use
     Char, Chars, HexDigit, Short, Unit16, backslash, backspace, carriage_return, form_feed,
     line_feed, more, none, plain, quote, short, slash, surrogates, tab, unicode
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
-from native.List use drop, get_elem?, length
+from native.List use drop
 from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌, ◌↔◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 -- ---- Hexadecimal digits
 
-pub hex_digit_is : (n : ℕ) → n < 16 → HexDigit (hex_digit n) n
-hex_digit_is n small = elim cases [
-  | inl low ↦ inl (low, grind)
-  | inr high ↦ inr (high, small, inr grind)
-]
-  where
-    cases : (n < 10) ⊎ (10 ≤ n)
-    cases = omega
-
 pub same_digit : (c m n : ℕ) → HexDigit c m → HexDigit c n → m ≡ n
 same_digit c m n one two = grind
 
--- ---- Ways that a written character can start
+-- ---- Escapes
 
-pub in_unicode : (c : ℕ) (rest text : List ℕ)
-    → 92 ∷ 117 ∷ text ≡ escape c ++ rest
-    → (c < 32) ⊎ (c ≡ 34) ⊎ (c ≡ 92)
-    → (digits : List ℕ) × Hex4 digits c × c < 128 × (text ≡ digits ++ rest)
-in_unicode c rest text is special =
-    let small : c < 32 = grind in
-    ([ 48, 48, hex_digit (c / 16), hex_digit (c % 16) ],
-      (48, 48, hex_digit (c / 16), hex_digit (c % 16), 0, 0, c / 16, c % 16, refl,
-        inl (omega, refl), inl (omega, refl), hex_digit_is (c / 16) omega, hex_digit_is (c % 16) omega,
-        omega),
-      omega,
-      grind)
+no_u : {letter c : ℕ} → Short letter c → letter ≢ 117
+no_u quote is = omega only is
+no_u backslash is = omega only is
+no_u slash is = omega only is
+no_u backspace is = omega only is
+no_u form_feed is = omega only is
+no_u line_feed is = omega only is
+no_u carriage_return is = omega only is
+no_u tab is = omega only is
 
-pub string-read_escape-returns-in_117-clause-complete {𝓁} : needs.string-read_escape-returns-in_117-clause-complete-goal {𝓁}
-string-read_escape-returns-in_117-clause-complete known c rest is special =
-    let (digits, hex, small, starts) = in_unicode c rest known.middle-rest.result.now grind special in
-    known.read_unicode.ensures.complete digits rest c hex small starts
+digits_of_unit : {text : List ℕ} {n : ℕ} → Unit16 text n → (digits : List ℕ) × (text ≡ 92 ∷ 117 ∷ digits) × Hex4 digits n
+digits_of_unit (a, b, c, d, i, j, k, l, is, ai, bj, ck, dl, n-is) =
+    ([ a, b, c, d ], is, (a, b, c, d, i, j, k, l, refl, ai, bj, ck, dl, n-is))
+
+-- What follows a backslash is a letter with a meaning, or a `u`.
+abbrev AfterSlash : (used meaning : List ℕ) → Type 0
+AfterSlash used meaning =
+    ((letter c : ℕ) × Short letter c × (used ≡ [ letter ]) × (meaning ≡ [ c ]))
+    ⊎ ((more : List ℕ) × (used ≡ 117 ∷ more) × Char (92 ∷ 117 ∷ more) meaning)
+
+after_slash : {text meaning : List ℕ} → Char text meaning → (used : List ℕ) → text ≡ 92 ∷ used → AfterSlash used meaning
+after_slash (plain _ _ not-slash) used is = absurd (not-slash (grind only is))
+after_slash (short {letter} {c} rule) used is = inl (letter, c, rule, ap (drop 1) (sym is), refl)
+after_slash {meaning} (unicode unit scalar) used is =
+    let (digits, text-is, _) = digits_of_unit unit in
+    inr (digits, ap (drop 1) (sym is ∙ text-is), subst (λ t. Char t meaning) text-is (unicode unit scalar))
+after_slash {meaning} (surrogates {one} {two} first second high low) used is =
+    let (digits, one-is, _) = digits_of_unit first in
+    let whole : one ++ two ≡ 92 ∷ 117 ∷ (digits ++ two) = ap (λ t. t ++ two) one-is in
+    inr (digits ++ two, ap (drop 1) (sym is ∙ whole), subst (λ t. Char t meaning) whole (surrogates first second high low))
+
+-- What follows `\u` is four digits, or four and then `\u` and four more.
+abbrev AfterU : (used meaning : List ℕ) → Type 0
+AfterU used meaning =
+    ((c : ℕ) × Hex4 used c × IsScalar c × (meaning ≡ encode c))
+    ⊎ ((one two : List ℕ) × (high low : ℕ) × Hex4 one (0xd800 + high) × Hex4 two (0xdc00 + low) × high < 0x400 × low < 0x400
+      × (used ≡ one ++ (92 ∷ 117 ∷ two)) × (meaning ≡ encode (0x1_0000 + high * 0x400 + low)))
+
+after_u : {text meaning : List ℕ} → Char text meaning → (used : List ℕ) → text ≡ 92 ∷ 117 ∷ used → AfterU used meaning
+after_u (plain _ _ not-slash) used is = absurd (not-slash (grind only is))
+after_u (short rule) used is = absurd (no_u rule (grind only is))
+after_u (unicode {c} unit scalar) used is =
+    let (digits, text-is, hex) = digits_of_unit unit in
+    inl (c, subst (λ t. Hex4 t c) (ap (drop 2) (sym text-is ∙ is)) hex, scalar, refl)
+after_u (surrogates {one} {two} {high} {low} first second high-small low-small) used is =
+    let (digits, one-is, hex) = digits_of_unit first in
+    let (digits-2, two-is, hex-2) = digits_of_unit second in
+    let whole : one ++ two ≡ 92 ∷ 117 ∷ (digits ++ (92 ∷ 117 ∷ digits-2)) =
+        ap (λ t. t ++ two) one-is ∙ ap (λ t. 92 ∷ 117 ∷ (digits ++ t)) two-is in
+    inr (digits, digits-2, high, low, hex, hex-2, high-small, low-small, ap (drop 2) (sym is ∙ whole), refl)
 
 pub string-read_escape-returns-clause-sound {𝓁} : needs.string-read_escape-returns-clause-sound-goal {𝓁}
 string-read_escape-returns-clause-sound known =
@@ -133,6 +155,14 @@ pub if_ok : {A E : Type 0} {result : Result A E} {it : A} {Holds : A → Type 0}
     → result ≡ Ok it → IfOk result Holds → Holds it
 if_ok is holds = subst (λ r. IfOk r _) is holds
 
+-- Nothing was wrong with the text, so a failure says that it isn't the text of a string.
+pub impossible : {A E : Type 0} {result : Result A E} {it : E} {Holds : A → Type 0} → result ≡ Err it → Gives result Holds → ⊥
+impossible is holds = subst (λ r. Gives r _) is holds
+
+pub if_gives : {A E : Type 0} {result : Result A E} {it : A} {Holds : A → Type 0}
+    → result ≡ Ok it → Gives result Holds → Holds it
+if_gives is holds = subst (λ r. Gives r _) is holds
+
 unit16 : {digits : List ℕ} {n : ℕ} → Hex4 digits n → Unit16 (92 ∷ 117 ∷ digits) n
 unit16 (a, b, c, d, i, j, k, l, is, ai, bj, ck, dl, n-is) =
     (a, b, c, d, i, j, k, l, ap (λ t. 92 ∷ 117 ∷ t) is, ai, bj, ck, dl, n-is)
@@ -169,36 +199,162 @@ string-read_unicode-returns-clause-sound known =
       (encode known.in-Some-from_u32.field-0, known.push_char-2.ensures.value,
         pair hex hex-2 known.if-unit-lt55296.is known.if-unit-2.is known.if-low-lt56320.is known.if-low.is c-is))
 
+-- The first four digits of such a text, and what follows them
+abbrev Second : (n : ℕ) (tail rest meaning : List ℕ) → Type 0
+Second n tail rest meaning =
+    (IsScalar n × (tail ≡ rest) × (meaning ≡ encode n))
+    ⊎ ((two : List ℕ) × (low : ℕ) × 0xd800 ≤ n × n < 0xdc00 × 0xdc00 ≤ low × low < 0xe000
+      × Hex4 two low × (tail ≡ 92 ∷ 117 ∷ (two ++ rest)) × (meaning ≡ encode (0x1_0000 + (n - 0xd800) * 0x400 + (low - 0xdc00))))
+
+first_four : {used meaning : List ℕ} → Char (92 ∷ 117 ∷ used) meaning → (text rest : List ℕ) → text ≡ used ++ rest
+    → (digits tail : List ℕ) × (n : ℕ) × Hex4 digits n × (text ≡ digits ++ tail) × Second n tail rest meaning
+first_four {used} char text rest is = elim (after_u char used refl) [
+  | inl (c, hex, scalar, meaning-is) ↦ (used, rest, c, hex, is, inl (scalar, refl, meaning-is))
+  | inr (one, two, high, low, hex, hex-2, high-small, low-small, used-is, meaning-is) ↦
+      let same : 0x1_0000 + high * 0x400 + low ≡ 0x1_0000 + (0xd800 + high - 0xd800) * 0x400 + (0xdc00 + low - 0xdc00) = omega only (high-small, low-small) in
+      (one, 92 ∷ 117 ∷ (two ++ rest), 0xd800 + high, hex,
+        is ∙ ap (λ t. t ++ rest) used-is ∙ append_assoc one (92 ∷ 117 ∷ two) rest,
+        inr (two, 0xdc00 + low, omega, omega, omega, omega, hex-2, refl,
+          meaning-is ∙ ap encode same))
+]
+
+not_none : {code : ℕ} {found : Option ℕ} → ((c : ℕ) → found ≡ Some c ↔ (c ≡ code × IsScalar code)) → IsScalar code
+    → found ≡ None → ⊥
+not_none {code} value scalar is = not_both is ((value code).1 (refl, scalar))
+
+pub string-read_unicode-returns-in-Err-clause-complete {𝓁} : needs.string-read_unicode-returns-in-Err-clause-complete-goal {𝓁}
+string-read_unicode-returns-in-Err-clause-complete known used meaning rest char is =
+    let (digits, tail, n, hex, text-is, _) = first_four char known.args.text.now rest is in
+    impossible known.in-Err.is (known.read_hex4.ensures.complete digits tail n hex text-is)
+
+pub string-read_unicode-returns-else-from_u32-clause-complete {𝓁} : needs.string-read_unicode-returns-else-from_u32-clause-complete-goal {𝓁}
+string-read_unicode-returns-else-from_u32-clause-complete known used meaning rest char is =
+    let (digits, tail, n, hex, text-is, second) = first_four char known.args.text.now rest is in
+    let (n-is, _) = if_gives known.in-Ok.is (known.read_hex4.ensures.complete digits tail n hex text-is) in
+    elim second [
+      | inl (scalar, _, _) ↦ not_none known.from_u32-c.ensures.value (subst IsScalar (sym n-is) scalar) known.in-None.is
+      | inr (_, _, from, to, _, _, _, _, _) ↦ elim known.after-if-unit-lt55296-2.branch [
+          | inl way ↦ omega only (n-is, from, way.if-unit-lt55296.is)
+          | inr way ↦ omega only (n-is, to, way.if-unit.is)
+        ]
+    ]
+
+pub string-read_unicode-returns-then-unit-clause-complete {𝓁} : needs.string-read_unicode-returns-then-unit-clause-complete-goal {𝓁}
+string-read_unicode-returns-then-unit-clause-complete known used meaning rest char is =
+    let (digits, tail, n, hex, text-is, second) = first_four char known.args.text.now rest is in
+    let (n-is, tail-is) = if_gives known.in-Ok.is (known.read_hex4.ensures.complete digits tail n hex text-is) in
+    let (c-is, _) = (known.from_u32-c.ensures.value known.in-Some.field-0).0 known.in-Some.is in
+    elim second [
+      | inl (_, rest-is, meaning-is) ↦
+          (tail-is ∙ rest-is, known.push_char.ensures.value ∙ ap (λ m. known.args.out.old ++ m) (ap encode (c-is ∙ n-is) ∙ sym meaning-is))
+      | inr (_, _, from, to, _, _, _, _, _) ↦ absurd omega
+    ]
+
+-- If those digits are the first half of a pair, the second half follows.
+paired : {n code : ℕ} {left tail rest meaning : List ℕ} → Second n tail rest meaning → code ≡ n → left ≡ tail
+    → 0xd800 ≤ code → code < 0xe000
+    → (two : List ℕ) × (low : ℕ) × code < 0xdc00 × 0xdc00 ≤ low × low < 0xe000 × Hex4 two low
+      × (left ≡ 92 ∷ 117 ∷ (two ++ rest)) × (meaning ≡ encode (0x1_0000 + (code - 0xd800) * 0x400 + (low - 0xdc00)))
+paired (inl (scalar, _, _)) n-is left-is from to = absurd (omega only (scalar, n-is, from, to))
+paired (inr (two, low, _, small, low-from, low-to, hex, tail-is, meaning-is)) n-is left-is from to =
+    (two, low, omega only (small, n-is), low-from, low-to, hex, left-is ∙ tail-is,
+      meaning-is ∙ ap (λ n. encode (0x1_0000 + (n - 0xd800) * 0x400 + (low - 0xdc00))) (sym n-is))
+
+pub string-read_unicode-returns-in-Err-2-clause-complete {𝓁} : needs.string-read_unicode-returns-in-Err-2-clause-complete-goal {𝓁}
+string-read_unicode-returns-in-Err-2-clause-complete known used meaning rest char is =
+    let (digits, tail, n, hex, text-is, second) = first_four char known.args.text.now rest is in
+    let (n-is, tail-is) = if_gives known.in-Ok.is (known.read_hex4.ensures.complete digits tail n hex text-is) in
+    let (two, low, small, low-from, low-to, hex-2, left-is, meaning-is) = paired second n-is tail-is known.if-unit-lt55296.is known.if-unit.is in
+    let second-is : known.middle-second.result.now ≡ two ++ rest = grind only (known.middle-second.ensures.rest, left-is) in
+    let gives = known.read_hex4-2.ensures.complete two rest low hex-2 second-is in
+    impossible known.in-Err-read_hex4.is gives
+
+
+pub string-read_unicode-returns-then-low-clause-complete {𝓁} : needs.string-read_unicode-returns-then-low-clause-complete-goal {𝓁}
+string-read_unicode-returns-then-low-clause-complete known used meaning rest char is =
+    let (digits, tail, n, hex, text-is, second) = first_four char known.args.text.now rest is in
+    let (n-is, tail-is) = if_gives known.in-Ok.is (known.read_hex4.ensures.complete digits tail n hex text-is) in
+    let (two, low, small, low-from, low-to, hex-2, left-is, meaning-is) = paired second n-is tail-is known.if-unit-lt55296.is known.if-unit.is in
+    let second-is : known.middle-second.result.now ≡ two ++ rest = grind only (known.middle-second.ensures.rest, left-is) in
+    let gives = known.read_hex4-2.ensures.complete two rest low hex-2 second-is in
+    let (low-is, rest-is) = if_gives known.in-Ok-read_hex4.is gives in
+    elim known.after-if-low-lt56320-2.branch [
+      | inl way ↦ omega only (low-is, low-from, way.if-low-lt56320.is)
+      | inr way ↦ omega only (low-is, low-to, way.if-low.is)
+    ]
+
+
+pub string-read_unicode-returns-else-from_u32-2-clause-complete {𝓁} : needs.string-read_unicode-returns-else-from_u32-2-clause-complete-goal {𝓁}
+string-read_unicode-returns-else-from_u32-2-clause-complete known used meaning rest char is =
+    let (digits, tail, n, hex, text-is, second) = first_four char known.args.text.now rest is in
+    let (n-is, tail-is) = if_gives known.in-Ok.is (known.read_hex4.ensures.complete digits tail n hex text-is) in
+    let (two, low, small, low-from, low-to, hex-2, left-is, meaning-is) = paired second n-is tail-is known.if-unit-lt55296.is known.if-unit.is in
+    let second-is : known.middle-second.result.now ≡ two ++ rest = grind only (known.middle-second.ensures.rest, left-is) in
+    let gives = known.read_hex4-2.ensures.complete two rest low hex-2 second-is in
+    let (low-is, rest-is) = if_gives known.in-Ok-read_hex4.is gives in
+    not_none known.from_u32-c-2.ensures.value (omega only (low-is, low-from, low-to, small, known.if-unit-lt55296.is)) known.in-None-from_u32.is
+
+
+pub string-read_unicode-returns-clause-complete {𝓁} : needs.string-read_unicode-returns-clause-complete-goal {𝓁}
+string-read_unicode-returns-clause-complete known used meaning rest char is =
+    let (digits, tail, n, hex, text-is, second) = first_four char known.args.text.now rest is in
+    let (n-is, tail-is) = if_gives known.in-Ok.is (known.read_hex4.ensures.complete digits tail n hex text-is) in
+    let (two, low, small, low-from, low-to, hex-2, left-is, meaning-is) = paired second n-is tail-is known.if-unit-lt55296.is known.if-unit.is in
+    let second-is : known.middle-second.result.now ≡ two ++ rest = grind only (known.middle-second.ensures.rest, left-is) in
+    let gives = known.read_hex4-2.ensures.complete two rest low hex-2 second-is in
+    let (low-is, rest-is) = if_gives known.in-Ok-read_hex4.is gives in
+    let (c-is, _) = (known.from_u32-c-2.ensures.value known.in-Some-from_u32.field-0).0 known.in-Some-from_u32.is in
+    let same = ap (λ l. encode (0x1_0000 + (known.in-Ok.field-0.0 - 0xd800) * 0x400 + (l - 0xdc00))) low-is in
+    (rest-is, known.push_char-2.ensures.value ∙ ap (λ m. known.args.out.old ++ m) (ap encode c-is ∙ same ∙ sym meaning-is))
+
+
 -- ---- What a string's text starts with
 
-abbrev Starts : (c : ℕ) (tail todo after : List ℕ) → Type 0
-Starts c tail todo after =
-    ((c ≡ 34) × (todo ≡ []) × (tail ≡ after))
-    ⊎ (d : ℕ) × (others : List ℕ) × (todo ≡ d ∷ others)
-      × ((c ≡ 92 × (c ∷ tail ≡ escape d ++ (escape_all others ++ [ 34 ] ++ after)) × ((d < 32) ⊎ (d ≡ 34) ⊎ (d ≡ 92)))
-        ⊎ (32 ≤ c × c ≢ 34 × c ≢ 92 × (d ≡ c) × (tail ≡ escape_all others ++ [ 34 ] ++ after)))
+-- What follows is the last quote, or a character: a backslash and more, or a byte that stands for itself.
+abbrev Starts : (c : ℕ) (tail others after : List ℕ) → Type 0
+Starts c tail others after =
+    ((c ≡ 34) × (others ≡ []) × (tail ≡ after))
+    ⊎ ((ones two twos : List ℕ) × Chars two twos × (others ≡ ones ++ twos)
+      × (((used : List ℕ) × (c ≡ 92) × Char (92 ∷ used) ones × (tail ≡ used ++ (two ++ [ 34 ] ++ after)))
+        ⊎ (32 ≤ c × c ≢ 34 × c ≢ 92 × (ones ≡ [ c ]) × (tail ≡ two ++ [ 34 ] ++ after))))
+
+abbrev Begins : (one ones : List ℕ) → Type 0
+Begins one ones =
+    ((used : List ℕ) × (one ≡ 92 ∷ used) × Char (92 ∷ used) ones)
+    ⊎ ((d : ℕ) × (one ≡ [ d ]) × 32 ≤ d × d ≢ 34 × d ≢ 92 × (ones ≡ [ d ]))
+
+begins : {one ones : List ℕ} → Char one ones → Begins one ones
+begins (plain {c} high not-quote not-slash) = inr (c, refl, high, not-quote, not-slash, refl)
+begins (short {letter} rule) = inl ([ letter ], refl, short rule)
+begins {ones} (unicode unit scalar) =
+    let (digits, is, _) = digits_of_unit unit in
+    inl (117 ∷ digits, is, subst (λ t. Char t ones) is (unicode unit scalar))
+begins {ones} (surrogates {one} {two} first second high low) =
+    let (digits, is, _) = digits_of_unit first in
+    let whole : one ++ two ≡ 92 ∷ 117 ∷ (digits ++ two) = ap (λ t. t ++ two) is in
+    inl (117 ∷ (digits ++ two), whole, subst (λ t. Char t ones) whole (surrogates first second high low))
 
 regroup : (one two after : List ℕ) → (one ++ two) ++ [ 34 ] ++ after ≡ one ++ (two ++ [ 34 ] ++ after)
 regroup one two after = ap (λ l. l ++ after) (append_assoc one two [ 34 ]) ∙ append_assoc one (two ++ [ 34 ]) after
 
-starts : (c : ℕ) (tail todo after : List ℕ) → c ∷ tail ≡ escape_all todo ++ [ 34 ] ++ after → Starts c tail todo after
-starts c tail [] after is = inl grind
-starts c tail (d ∷ others) after is = elim cases [
-  | inl low ↦ inr (d, others, refl, inl (grind, is ∙ regroup (escape d) (escape_all others) after, inl low))
-  | inr (inl quote-is) ↦ inr (d, others, refl, inl (grind, is ∙ regroup (escape d) (escape_all others) after, inr (inl quote-is)))
-  | inr (inr (inl slash-is)) ↦ inr (d, others, refl, inl (grind, is ∙ regroup (escape d) (escape_all others) after, inr (inr slash-is)))
-  | inr (inr (inr (high, not-quote, not-slash))) ↦ inr (d, others, refl, inr grind)
-]
-  where
-    cases : (d < 32) ⊎ (d ≡ 34) ⊎ (d ≡ 92) ⊎ (32 ≤ d × d ≢ 34 × d ≢ 92)
-    cases = omega
+starts : {todo others : List ℕ} → Chars todo others → (c : ℕ) (tail after : List ℕ)
+    → c ∷ tail ≡ todo ++ [ 34 ] ++ after → Starts c tail others after
+starts none c tail after is = inl (grind only is, refl, ap (drop 1) is)
+starts (more {one} {ones} {two} {twos} char rest) c tail after is =
+    let all = is ∙ regroup one two after in
+    elim (begins char) [
+      | inl (used, one-is, escape) ↦
+          let same = all ∙ ap (λ t. t ++ (two ++ [ 34 ] ++ after)) one-is in
+          inr (ones, two, twos, rest, refl, inl (used, grind only same, escape, ap (drop 1) same))
+      | inr (d, one-is, high, not-quote, not-slash, ones-are) ↦
+          let same = all ∙ ap (λ t. t ++ (two ++ [ 34 ] ++ after)) one-is in
+          let c-is : c ≡ d = grind only same in
+          inr (ones, two, twos, rest, refl, inr (omega only (c-is, high), λ e. not-quote (sym c-is ∙ e), λ e. not-slash (sym c-is ∙ e),
+            ones-are ∙ ap (λ e. [ e ]) (sym c-is), ap (drop 1) same))
+    ]
 
 rest_is : {text value rest : List ℕ} {c : ℕ} → text ≡ c ∷ drop 1 text → drop 1 text ≡ rest → text ≡ c ∷ rest
 rest_is one two = grind
-
--- Nothing was wrong with the text, so a failure says that it isn't the text of a string.
-pub impossible : {A E : Type 0} {result : Result A E} {it : E} {Holds : A → Type 0} → result ≡ Err it → Gives result Holds → ⊥
-impossible is holds = subst (λ r. Gives r _) is holds
 
 pub string-read_chars-returns-in_34-clause-sound {𝓁} : needs.string-read_chars-returns-in_34-clause-sound-goal {𝓁}
 string-read_chars-returns-in_34-clause-sound known =
@@ -210,36 +366,32 @@ string-read_chars-returns-in_34-clause-sound known =
     (used ++ [ 34 ], splits ∙ ap (used ++◌) left-is ∙ sym (append_assoc used [ 34 ] _), (used, refl, chars))
 
 pub string-read_chars-returns-in_34-clause-complete {𝓁} : needs.string-read_chars-returns-in_34-clause-complete-goal {𝓁}
-string-read_chars-returns-in_34-clause-complete known s rest is =
-    let (todo, s-is, left-is) = known.chars.invariant.1 s rest is in
-    elim (starts known.element-left.value (drop 1 known.chars.left.now) todo rest (sym known.element-left.starts ∙ left-is)) [
+string-read_chars-returns-in_34-clause-complete known inner s rest all is =
+    let (todo, others, chars, s-is, left-is) = known.chars.invariant.1 inner s rest all is in
+    elim (starts chars known.element-left.value (drop 1 known.chars.left.now) rest (sym known.element-left.starts ∙ left-is)) [
       | inl (_, none-left, rest-is) ↦ (sym (s-is ∙ ap (known.chars.out ++◌) none-left ∙ append-nil _), grind)
-      | inr (d, others, _, inl (slash-is, _, _)) ↦ absurd omega
-      | inr (d, others, _, inr (_, not-quote, _, _, _)) ↦ absurd (not-quote known.in_34.is)
+      | inr (_, _, _, _, _, inl (_, slash-is, _, _)) ↦ absurd omega
+      | inr (_, _, _, _, _, inr (_, not-quote, _, _, _)) ↦ absurd (not-quote known.in_34.is)
     ]
 
 pub string-read_chars-returns-in-Err-clause-complete {𝓁} : needs.string-read_chars-returns-in-Err-clause-complete-goal {𝓁}
-string-read_chars-returns-in-Err-clause-complete known s rest is =
-    let (todo, s-is, left-is) = known.chars.invariant.1 s rest is in
-    elim (starts known.element-left.value (drop 1 known.chars.left.now) todo rest (sym known.element-left.starts ∙ left-is)) [
+string-read_chars-returns-in-Err-clause-complete known inner s rest all is =
+    let (todo, others, chars, s-is, left-is) = known.chars.invariant.1 inner s rest all is in
+    elim (starts chars known.element-left.value (drop 1 known.chars.left.now) rest (sym known.element-left.starts ∙ left-is)) [
       | inl (quote-is, _, _) ↦ grind
-      | inr (d, others, _, inl (_, split, special)) ↦
-          impossible known.in-Err.is (known.read_escape.ensures.complete d (escape_all others ++ [ 34 ] ++ rest) grind special)
-      | inr (d, others, _, inr (_, _, not-slash, _, _)) ↦ grind
+      | inr (ones, two, twos, _, _, inl (used, _, escape, tail-is)) ↦
+          impossible known.in-Err.is (known.read_escape.ensures.complete used ones (two ++ [ 34 ] ++ rest) escape grind)
+      | inr (_, _, _, _, _, inr (_, _, not-slash, _, _)) ↦ grind
     ]
 
 pub string-read_chars-returns-then-c-lt32-clause-complete {𝓁} : needs.string-read_chars-returns-then-c-lt32-clause-complete-goal {𝓁}
-string-read_chars-returns-then-c-lt32-clause-complete known s rest is =
-    let (todo, s-is, left-is) = known.chars.invariant.1 s rest is in
-    elim (starts known.element-left.value (drop 1 known.chars.left.now) todo rest (sym known.element-left.starts ∙ left-is)) [
+string-read_chars-returns-then-c-lt32-clause-complete known inner s rest all is =
+    let (todo, others, chars, s-is, left-is) = known.chars.invariant.1 inner s rest all is in
+    elim (starts chars known.element-left.value (drop 1 known.chars.left.now) rest (sym known.element-left.starts ∙ left-is)) [
       | inl (quote-is, _, _) ↦ omega
-      | inr (d, others, _, inl (slash-is, _, _)) ↦ omega
-      | inr (d, others, _, inr (high, _, _, _, _)) ↦ omega
+      | inr (_, _, _, _, _, inl (_, slash-is, _, _)) ↦ omega
+      | inr (_, _, _, _, _, inr (high, _, _, _, _)) ↦ omega
     ]
-
-pub if_gives : {A E : Type 0} {result : Result A E} {it : A} {Holds : A → Type 0}
-    → result ≡ Ok it → Gives result Holds → Holds it
-if_gives is holds = subst (λ r. Gives r _) is holds
 
 -- After one more character, what was read is still the text of what was collected.
 step : (used one out ones text left left' out' : List ℕ)
@@ -257,40 +409,40 @@ step used one out ones text left left' out' text-is left-is out-is char build =
 pub string-read_chars-chars-preserved {𝓁} : needs.string-read_chars-chars-preserved-goal {𝓁}
 string-read_chars-chars-preserved known =
     let (used, splits, build) = known.chars.invariant.0 in
-    let further : (s rest : List ℕ) → known.args.text.now ≡ escape_all s ++ [ 34 ] ++ rest
-        → (todo : List ℕ) × (s ≡ known.chars.out ++ todo)
-          × Starts known.element-left.value (drop 1 known.chars.left.now) todo rest = λ s rest is.
-        let (todo, s-is, left-is) = known.chars.invariant.1 s rest is in
-        (todo, s-is, starts known.element-left.value (drop 1 known.chars.left.now) todo rest (sym known.element-left.starts ∙ left-is)) in
+    let further : (inner s rest : List ℕ) → Chars inner s → known.args.text.now ≡ inner ++ [ 34 ] ++ rest
+        → (others : List ℕ) × (s ≡ known.chars.out ++ others)
+          × Starts known.element-left.value (drop 1 known.chars.left.now) others rest = λ inner s rest all is.
+        let (todo, others, chars, s-is, left-is) = known.chars.invariant.1 inner s rest all is in
+        (others, s-is, starts chars known.element-left.value (drop 1 known.chars.left.now) rest (sym known.element-left.starts ∙ left-is)) in
     elim known.match-left.branch [
       | inl way ↦
           let left-is : known.chars.left.now ≡ 92 ∷ way.middle-rest-in_92.result.now = grind in
           let (text, text-is, (ones, out-is, char)) = if_ok way.in-Ok.is way.read_escape.ensures.sound in
           (step used (92 ∷ text) known.chars.out ones known.args.text.now known.chars.left.now known.match-left.left.now
               known.match-left.out splits grind grind char build,
-            λ s rest is. let (todo, s-is, way-on) = further s rest is in elim way-on [
+            λ inner s rest all is. let (others, s-is, way-on) = further inner s rest all is in elim way-on [
               | inl (quote-is, _, _) ↦ absurd grind
-              | inr (d, others, todo-is, inl (_, split, special)) ↦
+              | inr (ones, two, twos, chars, others-are, inl (used, _, escape, tail-is)) ↦
                   let (rest-is, pushed) = if_gives way.in-Ok.is
-                      (way.read_escape.ensures.complete d (escape_all others ++ [ 34 ] ++ rest) grind special) in
-                  (others,
-                    s-is ∙ ap (known.chars.out ++◌) todo-is ∙ sym (append_assoc known.chars.out [ d ] others)
-                      ∙ ap (λ o. o ++ others) (sym pushed ∙ sym way.out-is),
+                      (way.read_escape.ensures.complete used ones (two ++ [ 34 ] ++ rest) escape grind) in
+                  (two, twos, chars,
+                    s-is ∙ ap (known.chars.out ++◌) others-are ∙ sym (append_assoc known.chars.out ones twos)
+                      ∙ ap (λ o. o ++ twos) (sym pushed ∙ sym way.out-is),
                     ap (λ l. l.now) way.left-is ∙ rest-is)
-              | inr (d, others, todo-is, inr (_, _, not-slash, _, _)) ↦ absurd (not-slash way.in_92.is)
+              | inr (_, _, _, _, _, inr (_, _, not-slash, _, _)) ↦ absurd (not-slash way.in_92.is)
             ])
       | inr way ↦
           let c = known.element-left.value in
           let (not-quote, not-slash) : (c ≢ 34) × (c ≢ 92) = grind in
           (step used [ c ] known.chars.out [ c ] known.args.text.now known.chars.left.now known.match-left.left.now
               known.match-left.out splits grind grind (plain way.if-c-lt32.is not-quote not-slash) build,
-            λ s rest is. let (todo, s-is, way-on) = further s rest is in elim way-on [
+            λ inner s rest all is. let (others, s-is, way-on) = further inner s rest all is in elim way-on [
               | inl (quote-is, _, _) ↦ absurd (not-quote quote-is)
-              | inr (d, others, todo-is, inl (slash-is, _, _)) ↦ absurd (not-slash slash-is)
-              | inr (d, others, todo-is, inr (_, _, _, d-is, tail-is)) ↦
-                  (others,
-                    s-is ∙ ap (known.chars.out ++◌) todo-is ∙ sym (append_assoc known.chars.out [ d ] others)
-                      ∙ ap (λ o. o ++ others) (ap (λ e. known.chars.out ++ [ e ]) d-is ∙ sym way.push.ensures.value ∙ sym way.out-is),
+              | inr (_, _, _, _, _, inl (_, slash-is, _, _)) ↦ absurd (not-slash slash-is)
+              | inr (ones, two, twos, chars, others-are, inr (_, _, _, ones-are, tail-is)) ↦
+                  (two, twos, chars,
+                    s-is ∙ ap (known.chars.out ++◌) others-are ∙ sym (append_assoc known.chars.out ones twos)
+                      ∙ ap (λ o. o ++ twos) (ap (λ e. known.chars.out ++ e) ones-are ∙ sym way.push.ensures.value ∙ sym way.out-is),
                     grind)
             ])
     ]

@@ -2,14 +2,12 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌≤◌
 from Rattle.core.specs.Numbers.Decimal use AreDigits
-from Rattle.core.specs.Text.Utf8 use IsUtf8
 from Rattle.cache.contracts use Cache-Value, Fnv-Value
 from Rattle.parser.crate.given use
-    number-skip_digits-given, string-read_chars-given, value-read_items-given, value-read_members-given,
-    value-skip_space-given, value-skip_word-given
-from Rattle.parser.specs use After, StartsWithNoSpace
-from Rattle.value.specs use
-    Valid_items, Valid_members, depth_items, depth_members, escape_all, render_items, render_members
+    number-skip_digits-given, string-read_chars-given, value-read_items-given,
+    value-read_members-given, value-skip_space-given, value-skip_word-given
+from Rattle.parser.specs use After
+from Rattle.value.specs use Valid_items, Valid_members, depth_items, depth_members
 from Rattle.value.specs.Grammar use Chars, Items, Members, Space
 from Rattle.value.types use Value, Value-Object-pair-list-back, Value-list-back
 from RattleOwnership.References use MutValue, RefValue
@@ -23,8 +21,8 @@ string-read_chars = record {
   chars = λ now.
       After now.args.text.now now.left.now
         (λ used. (inner meaning : List ℕ) → Chars inner meaning → Chars (used ++ inner) (now.out ++ meaning))
-      × ((s rest : List ℕ) → now.args.text.now ≡ escape_all s ++ [ 34 ] ++ rest
-        → (more : List ℕ) × (s ≡ now.out ++ more) × (now.left.now ≡ escape_all more ++ [ 34 ] ++ rest));
+      × ((inner s rest : List ℕ) → Chars inner s → now.args.text.now ≡ inner ++ [ 34 ] ++ rest
+        → (todo more : List ℕ) × Chars todo more × (s ≡ now.out ++ more) × (now.left.now ≡ todo ++ [ 34 ] ++ rest));
   chars-measure = λ now. length now.left;
 }
 
@@ -52,8 +50,8 @@ value-read_items-size _ _ levels = 4 * levels + 3
 abbrev pub value-read_members-size : MutValue (Cache-Value Fnv-Value) → RefValue (List ℕ) → ℕ → ℕ
 value-read_members-size _ _ levels = 4 * levels + 3
 
--- In both: whatever follows as more items, all of it together is items. And if the text is what the
--- writer gives for a list, what is left is what it gives for the rest of the list.
+-- In both: whatever follows as more items, all of it together is items. And if the text is one for a list,
+-- what is left is one for the rest of the list.
 abbrev pub value-read_items {𝓁} : value-read_items-given {𝓁, _}
 value-read_items = record {
   items = λ now.
@@ -62,12 +60,11 @@ value-read_items = record {
           → Items (used ++ inner) (Value-list-back (now.items ++ more)))
       × ((more : List Value) → depth_items (Value-list-back more) ≤ now.levels
         → depth_items (Value-list-back (now.items ++ more)) ≤ now.levels)
-      × ((all : List Value) (rest : List ℕ) → all ≢ [] → Valid_items (Value-list-back all)
-        → depth_items (Value-list-back all) ≤ now.levels
-        → now.args.text.now ≡ render_items (Value-list-back all) ++ [ 93 ] ++ rest
-        → (more : List Value) × more ≢ [] × (all ≡ now.items ++ more) × Valid_items (Value-list-back more)
-          × depth_items (Value-list-back more) ≤ now.levels
-          × (now.left.now ≡ render_items (Value-list-back more) ++ [ 93 ] ++ rest));
+      × ((all : List Value) (used rest : List ℕ) → Items used (Value-list-back all) → Valid_items (Value-list-back all)
+        → depth_items (Value-list-back all) ≤ now.levels → now.args.text.now ≡ used ++ [ 93 ] ++ rest
+        → (more : List Value) × (todo : List ℕ) × Items todo (Value-list-back more) × (all ≡ now.items ++ more)
+          × Valid_items (Value-list-back more) × depth_items (Value-list-back more) ≤ now.levels
+          × (now.left.now ≡ todo ++ [ 93 ] ++ rest));
   items-measure = λ now. length now.left;
 }
 
@@ -79,21 +76,20 @@ value-read_members = record {
           → Members (used ++ inner) (Value-Object-pair-list-back (now.members ++ more)))
       × ((more : List (List ℕ × Value)) → depth_members (Value-Object-pair-list-back more) ≤ now.levels
         → depth_members (Value-Object-pair-list-back (now.members ++ more)) ≤ now.levels)
-      × ((all : List (List ℕ × Value)) (rest : List ℕ) → all ≢ [] → Valid_members (Value-Object-pair-list-back all)
-        → depth_members (Value-Object-pair-list-back all) ≤ now.levels
-        → now.args.text.now ≡ render_members (Value-Object-pair-list-back all) ++ [ 125 ] ++ rest
-        → (more : List (List ℕ × Value)) × more ≢ [] × (all ≡ now.members ++ more)
-          × Valid_members (Value-Object-pair-list-back more)
+      × ((all : List (List ℕ × Value)) (used rest : List ℕ) → Members used (Value-Object-pair-list-back all)
+        → Valid_members (Value-Object-pair-list-back all) → depth_members (Value-Object-pair-list-back all) ≤ now.levels
+        → now.args.text.now ≡ used ++ [ 125 ] ++ rest
+        → (more : List (List ℕ × Value)) × (todo : List ℕ) × Members todo (Value-Object-pair-list-back more)
+          × (all ≡ now.members ++ more) × Valid_members (Value-Object-pair-list-back more)
           × depth_members (Value-Object-pair-list-back more) ≤ now.levels
-          × (now.left.now ≡ render_members (Value-Object-pair-list-back more) ++ [ 125 ] ++ rest));
+          × (now.left.now ≡ todo ++ [ 125 ] ++ rest));
   members-measure = λ now. length now.left;
 }
 
 abbrev pub value-skip_space {𝓁} : value-skip_space-given {𝓁, _}
 value-skip_space = record {
   spaces = λ now.
-      After now.args.text.now now.left.now (λ used. (more : List ℕ) → Space more → Space (used ++ more))
-      × (StartsWithNoSpace now.args.text.now → now.left.now ≡ now.args.text.now);
+      After now.args.text.now now.left.now (λ used. (more : List ℕ) → Space more → Space (used ++ more));
   spaces-measure = λ now. length now.left;
 }
 
