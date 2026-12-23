@@ -1,24 +1,52 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Lists
 pub mod Numbers
 pub mod Strings
+pub mod Values
 from Rattle.core.specs.Lemmas.Auto use auto
+pub from Rattle.parser.crate.proofs.Lists use
+    value-read_items-items-preserved, value-read_items-returns-then-rest-eq93-clause-complete,
+    value-read_items-returns-then-rest-eq93-clause-sound,
+    value-read_items-returns-then-skip_space-eq93-clause-complete,
+    value-read_items-returns-then-skip_space-eq93-clause-sound,
+    value-read_members-members-preserved, value-read_members-returns-else-len-eq0-clause-complete,
+    value-read_members-returns-in-Err-clause-complete,
+    value-read_members-returns-then-len-eq0-clause-complete,
+    value-read_members-returns-then-rest-eq125-clause-complete,
+    value-read_members-returns-then-rest-eq125-clause-sound,
+    value-read_members-returns-then-skip_space-eq125-clause-sound
 pub from Rattle.parser.crate.proofs.Numbers use
     number-read_int-returns-clause-complete, number-read_int-returns-clause-sound,
-    number-read_int-returns-then-len-len-clause-complete,
-    number-read_int-returns-then-len-gt1-clause-complete,
+    number-read_int-returns-else-from_utf8-clause-complete,
     number-read_int-returns-else-len-ge1-clause-complete,
     number-read_int-returns-then-left-eq69-clause-complete,
-    number-read_int-returns-else-from_utf8-clause-complete,
-    number-skip_digits-digits-preserved,
+    number-read_int-returns-then-len-gt1-clause-complete,
+    number-read_int-returns-then-len-len-clause-complete, number-skip_digits-digits-preserved,
     number-skip_digits-returns-clause-used
 pub from Rattle.parser.crate.proofs.Strings use
     string-read_escape-returns-clause-sound, string-read_escape-returns-in_117-clause-complete,
     string-read_hex4-returns-clause-complete, string-read_hex4-returns-in-Some-clause-complete,
-    string-read_hex4-returns-in-Some-clause-sound, string-read_unicode-returns-clause-sound, string-read_string-chars-preserved, string-read_string-returns-in-Err-clause-complete,
+    string-read_hex4-returns-in-Some-clause-sound, string-read_string-chars-preserved,
+    string-read_string-returns-in-Err-clause-complete,
     string-read_string-returns-in_34-clause-complete, string-read_string-returns-in_34-clause-sound,
     string-read_string-returns-then-c-lt32-clause-complete,
-    string-read_unicode-returns-then-unit-clause-sound
+    string-read_unicode-returns-clause-sound, string-read_unicode-returns-then-unit-clause-sound
+pub from Rattle.parser.crate.proofs.Values use
+    value-read_member-returns-clause-sound, value-read_spaced-returns-clause-complete,
+    value-read_spaced-returns-clause-sound, value-read_value-returns-clause-sound,
+    value-read_value-returns-in-Some-2-clause-complete,
+    value-read_value-returns-in-Some-2-clause-sound,
+    value-read_value-returns-in-Some-3-clause-complete,
+    value-read_value-returns-in-Some-3-clause-sound,
+    value-read_value-returns-in-Some-clause-complete, value-read_value-returns-in-Some-clause-sound,
+    value-read_value-returns-then-first-eq123-clause-complete,
+    value-read_value-returns-then-first-eq34-clause-complete,
+    value-read_value-returns-then-first-eq34-clause-sound,
+    value-read_value-returns-then-first-eq91-clause-complete,
+    value-read_value-returns-then-levels-eq0-2-clause-complete,
+    value-read_value-returns-then-levels-eq0-clause-complete, value-skip_space-returns-clause-used,
+    value-skip_space-spaces-preserved
 from std.List use append-nil, append_assoc
 
 pub ruleset default_tactic = (auto, append-nil, append_assoc)

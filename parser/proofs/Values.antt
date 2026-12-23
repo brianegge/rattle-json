@@ -1,0 +1,319 @@
+-- What a value's compact text starts with, and that each way of reading a value follows a rule of
+-- the grammar.
+from RattleGenerated.Prelude use ThisTarget
+mod Values ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral
+from Rattle.core.specs.Numbers.Decimal use AreDigits, of_integer, of_natural
+use Rattle.parser.crate.needs as needs
+from Rattle.parser.crate.proofs.Strings use if_gives, if_ok, impossible, so_gives, so_ok, unless_ok
+from Rattle.parser.specs use After, Ends, Gives, IfOk, IsSpace, StartsWithNoSpace
+from Rattle.value.specs use
+    Valid, Valid_items, Valid_members, depth, depth_items, depth_members, escape_all, quoted, render,
+    render_items, render_members
+from Rattle.value.specs.Grammar use
+    Items, Json, Member, Members, Space, Spaced, array, empty_array, empty_object, integer, last_item,
+    last_member, member, more_items, more_members, no_false, null, object, spaced, string, yes_true
+from Rattle.value.types use
+    Array, Bool as Boolean, Int, Null, Object, Str, Value, Value-Object-pair-list,
+    Value-Object-pair-list-back, Value-Object-pair-list-cons, Value-Object-pair-list-nil,
+    Value-Object-pair-make, Value-list, Value-list-back, Value-list-cons, Value-list-nil
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleGenerated.Prelude use None, Option, Some
+from native.List use drop, length
+from std.Bool use false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- First bytes
+
+natural_start : (n : ℕ) → (c : ℕ) × (more : List ℕ) × (of_natural n ≡ c ∷ more) × 48 ≤ c × c ≤ 57
+natural_start n = by_list (of_natural n) refl (is_numeral n).0 (is_numeral n).1
+  where
+    by_list : (text : List ℕ) → of_natural n ≡ text → of_natural n ≢ [] → AreDigits (of_natural n)
+        → (c : ℕ) × (more : List ℕ) × (of_natural n ≡ c ∷ more) × 48 ≤ c × c ≤ 57
+    by_list [] is some _ = absurd (some is)
+    by_list (c ∷ more) is _ are = let ((low, high), _) = subst AreDigits is are in (c, more, is, low, high)
+
+integer_start : (n : ℤ) → (c : ℕ) × (more : List ℕ) × (of_integer n ≡ c ∷ more) × ((c ≡ 45) ⊎ (48 ≤ c × c ≤ 57))
+integer_start (pos n) = let (c, more, is, low, high) = natural_start n in (c, more, is, inr (low, high))
+integer_start (negsuc n) = (45, of_natural (suc n), refl, inl refl)
+
+abbrev pub Starts : ℕ → Type 0
+Starts c = (45 ≤ c × c ≤ 91 × c ≢ 58 × c ≢ 93) ⊎ (c ≡ 34) ⊎ (97 ≤ c × c ≤ 123)
+
+pub value_start : (v : Value) → (c : ℕ) × (more : List ℕ) × (render v ≡ c ∷ more) × Starts c
+value_start Null = (110, _, refl, omega)
+value_start (Boolean true) = (116, _, refl, omega)
+value_start (Boolean false) = (102, _, refl, omega)
+value_start (Int n) = let (c, more, is, range) = integer_start n in (c, more, is, omega)
+value_start (Str _) = (34, _, refl, omega)
+value_start (Array _) = (91, _, refl, omega)
+value_start (Object _) = (123, _, refl, omega)
+
+not_int : (n : ℤ) (c : ℕ) (tail rest : List ℕ) → c ∷ tail ≡ of_integer n ++ rest → (c ≡ 45) ⊎ (48 ≤ c × c ≤ 57)
+not_int n c tail rest is = let (d, more, starts, range) = integer_start n in subst (λ e. (e ≡ 45) ⊎ (48 ≤ e × e ≤ 57)) (sym grind) range
+
+null_from : (v : Value) (left rest : List ℕ) → 110 ∷ 117 ∷ 108 ∷ 108 ∷ left ≡ render v ++ rest → (Null ≡ v) × (left ≡ rest)
+null_from Null _ _ is = (refl, grind)
+null_from (Boolean true) _ _ is = absurd grind
+null_from (Boolean false) _ _ is = absurd grind
+null_from (Int n) _ rest is = absurd (omega only (not_int n _ _ rest is))
+null_from (Str _) _ _ is = absurd grind
+null_from (Array _) _ _ is = absurd grind
+null_from (Object _) _ _ is = absurd grind
+
+true_from : (v : Value) (left rest : List ℕ) → 116 ∷ 114 ∷ 117 ∷ 101 ∷ left ≡ render v ++ rest → (Boolean true ≡ v) × (left ≡ rest)
+true_from Null _ _ is = absurd grind
+true_from (Boolean true) _ _ is = (refl, grind)
+true_from (Boolean false) _ _ is = absurd grind
+true_from (Int n) _ rest is = absurd (omega only (not_int n _ _ rest is))
+true_from (Str _) _ _ is = absurd grind
+true_from (Array _) _ _ is = absurd grind
+true_from (Object _) _ _ is = absurd grind
+
+false_from : (v : Value) (left rest : List ℕ) → 102 ∷ 97 ∷ 108 ∷ 115 ∷ 101 ∷ left ≡ render v ++ rest → (Boolean false ≡ v) × (left ≡ rest)
+false_from Null _ _ is = absurd grind
+false_from (Boolean true) _ _ is = absurd grind
+false_from (Boolean false) _ _ is = (refl, grind)
+false_from (Int n) _ rest is = absurd (omega only (not_int n _ _ rest is))
+false_from (Str _) _ _ is = absurd grind
+false_from (Array _) _ _ is = absurd grind
+false_from (Object _) _ _ is = absurd grind
+
+string_from : (v : Value) (tail rest : List ℕ) → 34 ∷ tail ≡ render v ++ rest
+    → (s : List ℕ) × (Str s ≡ v) × (tail ≡ escape_all s ++ [ 34 ] ++ rest)
+string_from Null _ _ is = absurd grind
+string_from (Boolean true) _ _ is = absurd grind
+string_from (Boolean false) _ _ is = absurd grind
+string_from (Int n) _ rest is = absurd (omega only (not_int n _ _ rest is))
+string_from (Str s) _ rest is = (s, refl, ap (drop 1) is)
+string_from (Array _) _ _ is = absurd grind
+string_from (Object _) _ _ is = absurd grind
+
+array_from : (v : Value) (tail rest : List ℕ) → 91 ∷ tail ≡ render v ++ rest
+    → (items : Value-list) × (Array items ≡ v) × (tail ≡ render_items items ++ [ 93 ] ++ rest)
+array_from Null _ _ is = absurd grind
+array_from (Boolean true) _ _ is = absurd grind
+array_from (Boolean false) _ _ is = absurd grind
+array_from (Int n) _ rest is = absurd (omega only (not_int n _ _ rest is))
+array_from (Str _) _ _ is = absurd grind
+array_from (Array items) _ rest is = (items, refl, ap (drop 1) is)
+array_from (Object _) _ _ is = absurd grind
+
+object_from : (v : Value) (tail rest : List ℕ) → 123 ∷ tail ≡ render v ++ rest
+    → (members : Value-Object-pair-list) × (Object members ≡ v) × (tail ≡ render_members members ++ [ 125 ] ++ rest)
+object_from Null _ _ is = absurd grind
+object_from (Boolean true) _ _ is = absurd grind
+object_from (Boolean false) _ _ is = absurd grind
+object_from (Int n) _ rest is = absurd (omega only (not_int n _ _ rest is))
+object_from (Str _) _ _ is = absurd grind
+object_from (Array _) _ _ is = absurd grind
+object_from (Object members) _ rest is = (members, refl, ap (drop 1) is)
+
+-- ---- Space
+
+append_space : (one two : List ℕ) → Space one → Space two → Space (one ++ two)
+append_space [] _ _ two-is = two-is
+append_space (c ∷ one) two (is, one-is) two-is = (is, append_space one two one-is two-is)
+
+pub value-skip_space-returns-clause-used {𝓁} : needs.value-skip_space-returns-clause-used-goal {𝓁}
+value-skip_space-returns-clause-used known =
+    let ((used, splits, build), _) = known.spaces.invariant in
+    (used, splits, subst Space (append-nil used) (build [] _))
+
+pub value-skip_space-spaces-preserved {𝓁} : needs.value-skip_space-spaces-preserved-goal {𝓁}
+value-skip_space-spaces-preserved known =
+    let ((used, splits, build), same) = known.spaces.invariant in
+    let c = known.element-left.value in
+    let is-space : IsSpace c = elim known.after-if-left-eq32.branch [
+      | inl way ↦ inl way.if-left-eq32.is
+      | inr (inl way) ↦ inr (inl way.if-left-eq9.is)
+      | inr (inr (inl way)) ↦ inr (inr (inl way.if-left-eq10.is))
+      | inr (inr (inr way)) ↦ inr (inr (inr way.if-left-eq13.is))
+    ] in
+    let left-is : known.spaces.left.now ≡ c ∷ known.middle-rest.result.now = grind only (known.element-left.starts, known.middle-rest.ensures.rest) in
+    ((used ++ [ c ], splits ∙ ap (used ++◌) left-is ∙ sym (append_assoc used [ c ] known.middle-rest.result.now),
+        λ more are. subst Space (sym (append_assoc used [ c ] more)) (build (c ∷ more) (is-space, are))),
+      λ none. absurd (subst StartsWithNoSpace (sym (same none) ∙ left-is) none is-space))
+
+-- ---- A list as the program holds it, and as `Value` holds it
+
+items_held : (items : Value-list) → (held : List Value) × (Value-list-back held ≡ items)
+items_held Value-list-nil = ([], refl)
+items_held (Value-list-cons first rest) =
+    let (held, is) = items_held rest in (first ∷ held, ap (Value-list-cons first) is)
+
+members_held : (members : Value-Object-pair-list) → (held : List (List ℕ × Value)) × (Value-Object-pair-list-back held ≡ members)
+members_held Value-Object-pair-list-nil = ([], refl)
+members_held (Value-Object-pair-list-cons (Value-Object-pair-make key v) rest) =
+    let (held, is) = members_held rest in
+    ((key, v) ∷ held, ap (Value-Object-pair-list-cons (Value-Object-pair-make key v)) is)
+
+-- ---- Values
+
+pub first_is : {c d : ℕ} {text rest : List ℕ} → text ≡ d ∷ drop 1 text → drop 1 text ≡ rest → d ≡ c → text ≡ c ∷ rest
+first_is starts rest-is is = starts ∙ ap (λ l. _ ∷ l) rest-is ∙ ap (λ e. e ∷ _) is
+
+word_is : {T : Type 0} {result : Option T} {it : T} {P : T → Type 0} {Q : Type 0}
+    → result ≡ Some it → elim result [ Some rest ↦ P rest | None ↦ Q ] → P it
+word_is {P} {Q} is holds = subst (λ r. elim r [ Some rest ↦ P rest | None ↦ Q ]) is holds
+
+pub value-read_value-returns-in-Some-clause-sound {𝓁} : needs.value-read_value-returns-in-Some-clause-sound-goal {𝓁}
+value-read_value-returns-in-Some-clause-sound known =
+    (omega, ([ 110, 117, 108, 108 ], word_is known.in-Some.is known.skip_word.ensures.value, null))
+
+pub value-read_value-returns-in-Some-clause-complete {𝓁} : needs.value-read_value-returns-in-Some-clause-complete-goal {𝓁}
+value-read_value-returns-in-Some-clause-complete known v rest valid deep is ends =
+    null_from v known.in-Some.field-0.now rest (sym (word_is known.in-Some.is known.skip_word.ensures.value) ∙ is)
+
+pub value-read_value-returns-in-Some-2-clause-sound {𝓁} : needs.value-read_value-returns-in-Some-2-clause-sound-goal {𝓁}
+value-read_value-returns-in-Some-2-clause-sound known =
+    (omega, ([ 116, 114, 117, 101 ], word_is known.in-Some-skip_word.is known.skip_word-2.ensures.value, yes_true))
+
+pub value-read_value-returns-in-Some-2-clause-complete {𝓁} : needs.value-read_value-returns-in-Some-2-clause-complete-goal {𝓁}
+value-read_value-returns-in-Some-2-clause-complete known v rest valid deep is ends =
+    true_from v known.in-Some-skip_word.field-0.now rest (sym (word_is known.in-Some-skip_word.is known.skip_word-2.ensures.value) ∙ is)
+
+pub value-read_value-returns-in-Some-3-clause-sound {𝓁} : needs.value-read_value-returns-in-Some-3-clause-sound-goal {𝓁}
+value-read_value-returns-in-Some-3-clause-sound known =
+    (omega, ([ 102, 97, 108, 115, 101 ], word_is known.in-Some-skip_word-2.is known.skip_word-3.ensures.value, no_false))
+
+pub value-read_value-returns-in-Some-3-clause-complete {𝓁} : needs.value-read_value-returns-in-Some-3-clause-complete-goal {𝓁}
+value-read_value-returns-in-Some-3-clause-complete known v rest valid deep is ends =
+    false_from v known.in-Some-skip_word-2.field-0.now rest (sym (word_is known.in-Some-skip_word-2.is known.skip_word-3.ensures.value) ∙ is)
+
+pub value-read_value-returns-then-first-eq34-clause-sound {𝓁} : needs.value-read_value-returns-then-first-eq34-clause-sound-goal {𝓁}
+value-read_value-returns-then-first-eq34-clause-sound known = elim known.match-read_string.branch [
+  | inl way ↦
+      let text-is = first_is known.element-text.starts known.middle-rest.ensures.rest known.if-first-eq34.is in
+      let (used, splits, (inner, used-is, chars)) = if_ok way.in-Ok.is known.read_string.ensures.sound in
+      so_ok way.value-2-is (omega, (34 ∷ used, text-is ∙ ap (λ l. 34 ∷ l) splits,
+        string (inner, ap (λ l. 34 ∷ l) used-is, chars)))
+  | inr way ↦ unless_ok way.value-2-is
+]
+
+pub value-read_value-returns-then-first-eq34-clause-complete {𝓁} : needs.value-read_value-returns-then-first-eq34-clause-complete-goal {𝓁}
+value-read_value-returns-then-first-eq34-clause-complete known v rest valid deep is ends =
+    let text-is = first_is known.element-text.starts known.middle-rest.ensures.rest known.if-first-eq34.is in
+    let (s, v-is, tail-is) = string_from v known.middle-rest.result.now rest (sym text-is ∙ is) in
+    let gives = known.read_string.ensures.complete s rest (subst Valid (sym v-is) valid) tail-is in
+    elim known.match-read_string.branch [
+      | inl way ↦ let (s-is, rest-is) = if_gives way.in-Ok.is gives in so_gives way.value-2-is (ap Str s-is ∙ v-is, rest-is)
+      | inr way ↦ absurd (impossible way.in-Err.is gives)
+    ]
+
+pub value-read_value-returns-then-levels-eq0-clause-complete {𝓁} : needs.value-read_value-returns-then-levels-eq0-clause-complete-goal {𝓁}
+value-read_value-returns-then-levels-eq0-clause-complete known v rest valid deep is ends =
+    let text-is = first_is known.element-text.starts known.middle-rest.ensures.rest known.if-first-eq91.is in
+    let (items, v-is, _) = array_from v known.middle-rest.result.now rest (sym text-is ∙ is) in
+    omega only (ap depth v-is, deep, known.if-levels-eq0.is)
+
+pub value-read_value-returns-then-levels-eq0-2-clause-complete {𝓁} : needs.value-read_value-returns-then-levels-eq0-2-clause-complete-goal {𝓁}
+value-read_value-returns-then-levels-eq0-2-clause-complete known v rest valid deep is ends =
+    let text-is = first_is known.element-text.starts known.middle-rest.ensures.rest known.if-first-eq123.is in
+    let (members, v-is, _) = object_from v known.middle-rest.result.now rest (sym text-is ∙ is) in
+    omega only (ap depth v-is, deep, known.if-levels-eq0-then-first-eq123.is)
+
+pub value-read_value-returns-then-first-eq91-clause-complete {𝓁} : needs.value-read_value-returns-then-first-eq91-clause-complete-goal {𝓁}
+value-read_value-returns-then-first-eq91-clause-complete known v rest valid deep is ends =
+    let text-is = first_is known.element-text.starts known.middle-rest.ensures.rest known.if-first-eq91.is in
+    let (items, v-is, tail-is) = array_from v known.middle-rest.result.now rest (sym text-is ∙ is) in
+    let (held, held-is) = items_held items in
+    let gives = known.read_items.ensures.complete held rest
+        (subst Valid_items (sym held-is) (subst Valid (sym v-is) valid))
+        (omega only (ap depth_items held-is, ap depth v-is, deep))
+        (tail-is ∙ ap (λ i. render_items i ++ [ 93 ] ++ rest) (sym held-is)) in
+    elim known.match-read_items.branch [
+      | inl way ↦
+          let (items-are, rest-is) = if_gives way.in-Ok-read_items.is gives in
+          so_gives way.value-2-is (ap (λ l. Array (Value-list-back l)) items-are ∙ ap Array held-is ∙ v-is, rest-is)
+      | inr way ↦ absurd (impossible way.in-Err-read_items.is gives)
+    ]
+
+pub value-read_value-returns-then-first-eq123-clause-complete {𝓁} : needs.value-read_value-returns-then-first-eq123-clause-complete-goal {𝓁}
+value-read_value-returns-then-first-eq123-clause-complete known v rest valid deep is ends =
+    let text-is = first_is known.element-text.starts known.middle-rest.ensures.rest known.if-first-eq123.is in
+    let (members, v-is, tail-is) = object_from v known.middle-rest.result.now rest (sym text-is ∙ is) in
+    let (held, held-is) = members_held members in
+    let gives = known.read_members.ensures.complete held rest
+        (subst Valid_members (sym held-is) (subst Valid (sym v-is) valid))
+        (omega only (ap depth_members held-is, ap depth v-is, deep))
+        (tail-is ∙ ap (λ i. render_members i ++ [ 125 ] ++ rest) (sym held-is)) in
+    elim known.match-read_members.branch [
+      | inl way ↦
+          let (members-are, rest-is) = if_gives way.in-Ok-read_members.is gives in
+          so_gives way.value-2-is (ap (λ l. Object (Value-Object-pair-list-back l)) members-are ∙ ap Object held-is ∙ v-is, rest-is)
+      | inr way ↦ absurd (impossible way.in-Err-read_members.is gives)
+    ]
+
+pub value-read_value-returns-clause-sound {𝓁} : needs.value-read_value-returns-clause-sound-goal {𝓁}
+value-read_value-returns-clause-sound known = elim known.match-read_int.branch [
+  | inl way ↦
+      let (used, splits, is) = if_ok way.in-Ok-read_int.is known.read_int.ensures.sound in
+      so_ok way.value-is (omega, (used, splits, integer is))
+  | inr way ↦ unless_ok way.value-is
+]
+
+-- ---- Space around values
+
+pub no_space : (v : Value) (rest : List ℕ) → StartsWithNoSpace (render v ++ rest)
+no_space v rest =
+    let (c, more, is, start) = value_start v in
+    subst (λ l. StartsWithNoSpace (l ++ rest)) (sym is) (λ space. omega only (start, space))
+
+ends_no_space : (rest : List ℕ) → Ends rest → StartsWithNoSpace rest
+ends_no_space [] _ = _
+ends_no_space (c ∷ _) ends = λ space. omega only (ends, space)
+
+pub value-read_spaced-returns-clause-sound {𝓁} : needs.value-read_spaced-returns-clause-sound-goal {𝓁}
+value-read_spaced-returns-clause-sound known = elim known.match-read_value.branch [
+  | inl way ↦
+      let (before, splits, before-is) = known.skip_space.ensures.used in
+      let (deep, (text, splits-2, json)) = if_ok way.in-Ok.is known.read_value.ensures.sound in
+      let (after, splits-3, after-is) = way.skip_space-in-Ok.ensures.used in
+      so_ok way.value-2-is (deep, (before ++ text ++ after, grind only (splits, splits-2, splits-3, append_assoc),
+        spaced before-is json after-is))
+  | inr way ↦ unless_ok way.value-2-is
+]
+
+pub value-read_spaced-returns-clause-complete {𝓁} : needs.value-read_spaced-returns-clause-complete-goal {𝓁}
+value-read_spaced-returns-clause-complete known v rest valid deep is ends =
+    let same = known.skip_space.ensures.none (subst StartsWithNoSpace (sym is) (no_space v rest)) in
+    let gives = known.read_value.ensures.complete v rest valid deep (same ∙ is) ends in
+    elim known.match-read_value.branch [
+      | inl way ↦
+          let (v-is, rest-is) = if_gives way.in-Ok.is gives in
+          so_gives way.value-2-is (v-is,
+            way.skip_space-in-Ok.ensures.none (subst StartsWithNoSpace (sym rest-is) (ends_no_space rest ends)) ∙ rest-is)
+      | inr way ↦ absurd (impossible way.in-Err.is gives)
+    ]
+
+-- ---- Members
+
+join_member : (before name after value : List ℕ) {text one two three four five rest : List ℕ} {used : List ℕ}
+    → text ≡ before ++ one → one ≡ 34 ∷ two → two ≡ used ++ three → three ≡ after ++ four
+    → four ≡ 58 ∷ five → five ≡ value ++ rest
+    → {same : name ≡ 34 ∷ used} → text ≡ (before ++ name ++ after ++ [ 58 ] ++ value) ++ rest
+join_member before name after value a b c d e f {same} = grind only (a, b, c, d, e, f, same, append_assoc)
+
+pub value-read_member-returns-clause-sound {𝓁} : needs.value-read_member-returns-clause-sound-goal {𝓁}
+value-read_member-returns-clause-sound known = elim known.after-if-len-ge1-2.branch [
+  | inl way ↦ elim way.match-read_spaced.branch [
+      | inl found ↦
+          let (before, splits, before-is) = known.skip_space.ensures.used in
+          let quote-is = first_is known.element-value.starts known.middle-rest.ensures.rest known.if-skip_space-eq34.is in
+          let (used, splits-2, (inner, used-is, chars)) = if_ok known.in-Ok.is known.read_string.ensures.sound in
+          let (after, splits-3, after-is) = known.skip_space-2.ensures.used in
+          let colon-is = first_is way.element-value-2.starts way.middle-rest-then-skip_space-eq58.ensures.rest way.if-skip_space-eq58.is in
+          let (deep, (text, splits-4, value)) = if_ok found.in-Ok-read_spaced.is way.read_spaced.ensures.sound in
+          so_ok (way.value-is ∙ found.value-2-is) (deep, (before ++ (34 ∷ used) ++ after ++ [ 58 ] ++ text, 
+            join_member before (34 ∷ used) after text splits quote-is splits-2 splits-3 colon-is splits-4 {same = refl},
+            member before-is (inner, ap (λ l. 34 ∷ l) used-is, chars) after-is value))
+      | inr failed ↦ unless_ok (way.value-is ∙ failed.value-2-is)
+    ]
+  | inr (inl way) ↦ unless_ok way.value-is
+  | inr (inr way) ↦ unless_ok way.value-is
+]

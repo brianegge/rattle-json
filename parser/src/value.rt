@@ -1,0 +1,206 @@
+//! Values, arrays and objects.
+//!
+//! `levels` counts how many more arrays and objects may nest here. Only nesting makes calls nest.
+
+use crate::error::{Failure, Problem};
+use crate::number::read_int;
+use crate::string::read_string;
+use value::Value;
+
+ghost { from Rattle.value.specs use Valid, Valid_items, Valid_members, depth, depth_items, depth_members, render, render_items, render_members };
+ghost { from Rattle.value.specs.Grammar use Items, Json, Member, Members, Space, Spaced };
+ghost { from Rattle.value.types use Array, Object, Value, Value-list-back as items_of, Value-Object-pair-list-back as members_of };
+
+/// Reads a value with space around it.
+pub(crate) fn read_spaced(text: &[u8], levels: usize) -> Result<(Value, &[u8]), Failure>
+    ensures sound {
+        specs.IfOk result λ it. depth it.0 ≤ levels × specs.After text.now it.1.now λ used. Spaced used it.0
+    }
+    ensures complete {
+        (v : Value) (rest : List ℕ) → Valid v → depth v ≤ levels → text.now ≡ render v ++ rest → specs.Ends rest
+        → specs.Gives result λ it. (it.0 ≡ v) × (it.1.now ≡ rest)
+    }
+{
+    match read_value(skip_space(text), levels) {
+        Ok((value, rest)) => Ok((value, skip_space(rest))),
+        Err(failure) => Err(failure),
+    }
+}
+
+fn read_value(text: &[u8], levels: usize) -> Result<(Value, &[u8]), Failure>
+    ensures sound {
+        specs.IfOk result λ it. depth it.0 ≤ levels × specs.After text.now it.1.now λ used. Json used it.0
+    }
+    ensures complete {
+        (v : Value) (rest : List ℕ) → Valid v → depth v ≤ levels → text.now ≡ render v ++ rest → specs.Ends rest
+        → specs.Gives result λ it. (it.0 ≡ v) × (it.1.now ≡ rest)
+    }
+{
+    if let Some(rest) = skip_word(text, b"null") {
+        return Ok((Value::Null, rest));
+    }
+    if let Some(rest) = skip_word(text, b"true") {
+        return Ok((Value::Bool(true), rest));
+    }
+    if let Some(rest) = skip_word(text, b"false") {
+        return Ok((Value::Bool(false), rest));
+    }
+    let [first, rest @ ..] = text else {
+        return Err(Failure { problem: Problem::End, left: 0 });
+    };
+    if *first == b'"' {
+        return match read_string(rest) {
+            Ok((string, rest)) => Ok((Value::Str(string), rest)),
+            Err(failure) => Err(failure),
+        };
+    }
+    if *first == b'[' {
+        if levels == 0 {
+            return Err(Failure { problem: Problem::TooDeep, left: text.len() });
+        }
+        return match read_items(rest, levels - 1) {
+            Ok((items, rest)) => Ok((Value::Array(items), rest)),
+            Err(failure) => Err(failure),
+        };
+    }
+    if *first == b'{' {
+        if levels == 0 {
+            return Err(Failure { problem: Problem::TooDeep, left: text.len() });
+        }
+        return match read_members(rest, levels - 1) {
+            Ok((members, rest)) => Ok((Value::Object(members), rest)),
+            Err(failure) => Err(failure),
+        };
+    }
+    match read_int(text) {
+        Ok((n, rest)) => Ok((Value::Int(n), rest)),
+        Err(failure) => Err(failure),
+    }
+}
+
+/// Reads what follows an array's `[`, up to and with its `]`.
+fn read_items(text: &[u8], levels: usize) -> Result<(Vec<Value>, &[u8]), Failure>
+    ensures sound {
+        specs.IfOk result λ it. depth_items (items_of it.0) ≤ levels
+          × specs.After text.now it.1.now λ used. Json (91 ∷ used) (Array (items_of it.0))
+    }
+    ensures complete {
+        (items : List Value) (rest : List ℕ) → Valid_items (items_of items) → depth_items (items_of items) ≤ levels
+        → text.now ≡ render_items (items_of items) ++ [ 93 ] ++ rest
+        → specs.Gives result λ it. (it.0 ≡ items) × (it.1.now ≡ rest)
+    }
+{
+    let mut items = Vec::new();
+    if let [b']', rest @ ..] = skip_space(text) {
+        return Ok((items, rest));
+    }
+    let mut left = text;
+    'items: loop {
+        let (item, rest) = match read_spaced(left, levels) {
+            Ok(it) => it,
+            Err(failure) => return Err(failure),
+        };
+        items.push(item);
+        match rest {
+            [b',', rest @ ..] => left = rest,
+            [b']', rest @ ..] => return Ok((items, rest)),
+            [] => return Err(Failure { problem: Problem::End, left: 0 }),
+            _ => return Err(Failure { problem: Problem::Unexpected, left: rest.len() }),
+        }
+    }
+}
+
+/// Reads what follows an object's `{`, up to and with its `}`.
+fn read_members(text: &[u8], levels: usize) -> Result<(Vec<(String, Value)>, &[u8]), Failure>
+    ensures sound {
+        specs.IfOk result λ it. depth_members (members_of it.0) ≤ levels
+          × specs.After text.now it.1.now λ used. Json (123 ∷ used) (Object (members_of it.0))
+    }
+    ensures complete {
+        (members : List (List ℕ × Value)) (rest : List ℕ) → Valid_members (members_of members)
+        → depth_members (members_of members) ≤ levels
+        → text.now ≡ render_members (members_of members) ++ [ 125 ] ++ rest
+        → specs.Gives result λ it. (it.0 ≡ members) × (it.1.now ≡ rest)
+    }
+{
+    let mut members = Vec::new();
+    if let [b'}', rest @ ..] = skip_space(text) {
+        return Ok((members, rest));
+    }
+    let mut left = text;
+    'members: loop {
+        let (member, rest) = match read_member(left, levels) {
+            Ok(it) => it,
+            Err(failure) => return Err(failure),
+        };
+        members.push(member);
+        match rest {
+            [b',', rest @ ..] => left = rest,
+            [b'}', rest @ ..] => return Ok((members, rest)),
+            [] => return Err(Failure { problem: Problem::End, left: 0 }),
+            _ => return Err(Failure { problem: Problem::Unexpected, left: rest.len() }),
+        }
+    }
+}
+
+/// Reads a key, a colon and a value.
+fn read_member(text: &[u8], levels: usize) -> Result<((String, Value), &[u8]), Failure>
+    ensures sound {
+        specs.IfOk result λ it. depth it.0.1 ≤ levels × specs.After text.now it.1.now λ used. Member used it.0.0 it.0.1
+    }
+    ensures complete {
+        (key : List ℕ) (v : Value) (rest : List ℕ) → specs.IsUtf8 key → Valid v → depth v ≤ levels
+        → text.now ≡ specs.quoted key ++ [ 58 ] ++ render v ++ rest → specs.Ends rest
+        → specs.Gives result λ it. (it.0 ≡ (key, v)) × (it.1.now ≡ rest)
+    }
+{
+    let (key, rest) = match skip_space(text) {
+        [b'"', rest @ ..] => match read_string(rest) {
+            Ok(it) => it,
+            Err(failure) => return Err(failure),
+        },
+        [] => return Err(Failure { problem: Problem::End, left: 0 }),
+        rest => return Err(Failure { problem: Problem::Unexpected, left: rest.len() }),
+    };
+    match skip_space(rest) {
+        [b':', rest @ ..] => match read_spaced(rest, levels) {
+            Ok((value, rest)) => Ok(((key, value), rest)),
+            Err(failure) => Err(failure),
+        },
+        [] => Err(Failure { problem: Problem::End, left: 0 }),
+        rest => Err(Failure { problem: Problem::Unexpected, left: rest.len() }),
+    }
+}
+
+/// Gives what follows `word`, if `text` starts with it.
+fn skip_word<'a>(text: &'a [u8], word: &[u8]) -> Option<&'a [u8]>
+    ensures {
+        elim result [
+          | Some rest ↦ text.now ≡ word.now ++ rest.now
+          | None ↦ (rest : List ℕ) → text.now ≢ word.now ++ rest
+        ]
+    }
+{
+    let mut left = text;
+    let mut word = word;
+    'word: while let [c, more @ ..] = word {
+        match left {
+            [first, rest @ ..] if *first == *c => left = rest,
+            _ => return None,
+        }
+        word = more;
+    }
+    Some(left)
+}
+
+/// Space, tab, line feed and carriage return.
+fn skip_space(text: &[u8]) -> &[u8]
+    ensures used { specs.After text.now result.now Space }
+    ensures none { specs.StartsWithNoSpace text.now → result.now ≡ text.now }
+{
+    let mut left = text;
+    'spaces: while let [b' ' | b'\t' | b'\n' | b'\r', rest @ ..] = left {
+        left = rest;
+    }
+    left
+}

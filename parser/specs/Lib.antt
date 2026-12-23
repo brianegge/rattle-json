@@ -1,11 +1,10 @@
 -- The vocabulary of the parser's contracts. The top one needs only `value`'s specs.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
-pub from Rattle.core.specs.Text.Utf8 use encode
-from Rattle.value.specs use escape_all
-from Rattle.value.specs.Grammar use Char, Chars, HexDigit, Space
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌
+pub from Rattle.core.specs.Text.Utf8 use IsUtf8, encode
+pub from Rattle.value.specs use quoted
+from Rattle.value.specs.Grammar use HexDigit
 from RattleGenerated.Prelude use Err, Ok, Result
-from native.List use length
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌, ◌≢◌
 from std.Path use ◌≡◌
@@ -27,6 +26,10 @@ After text rest Holds = (used : List ℕ) × (text ≡ used ++ rest) × Holds us
 
 abbrev pub IsSpace : ℕ → Type 0
 IsSpace c = (c ≡ 32) ⊎ (c ≡ 9) ⊎ (c ≡ 10) ⊎ (c ≡ 13)
+
+abbrev pub StartsWithNoSpace : List ℕ → Type 0
+StartsWithNoSpace [] = Unit {0}
+StartsWithNoSpace (c ∷ _) = ¬ IsSpace c
 
 abbrev pub NoDigit : List ℕ → Type 0
 NoDigit [] = Unit {0}

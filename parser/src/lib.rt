@@ -6,5 +6,6 @@
 mod error;
 mod number;
 mod string;
+mod value;
 
 pub use error::Problem;
