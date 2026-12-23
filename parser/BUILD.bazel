@@ -4,6 +4,7 @@ rattle_library(
     name = "parser",
     visibility = ["//visibility:public"],
     deps = [
+        "//cache",
         "//value",
         "@rattle//library/std",
     ],

@@ -1,10 +1,11 @@
 //! Values, arrays and objects.
 //!
-//! `levels` counts how many more arrays and objects may nest here. Only nesting makes calls nest.
+//! `keys` is the cache for objects' keys. `levels` counts how many more arrays and objects may nest here. Only nesting makes calls nest.
 
 use crate::error::{Failure, Problem};
 use crate::number::read_int;
-use crate::string::read_string;
+use crate::string::{read_key, read_string};
+use cache::{Cache, Fnv};
 use value::Value;
 
 ghost { from Rattle.value.specs use Valid, Valid_items, Valid_members, depth, depth_items, depth_members, render, render_items, render_members };
@@ -12,7 +13,7 @@ ghost { from Rattle.value.specs.Grammar use Items, Json, Member, Members, Space,
 ghost { from Rattle.value.types use Array, Object, Value, Value-list-back as items_of, Value-Object-pair-list-back as members_of };
 
 /// Reads a value with space around it.
-pub(crate) fn read_spaced(text: &[u8], levels: usize) -> Result<(Value, &[u8]), Failure>
+pub(crate) fn read_spaced<'a>(keys: &mut Cache<Fnv>, text: &'a [u8], levels: usize) -> Result<(Value, &'a [u8]), Failure>
     ensures sound {
         specs.IfOk result λ it. depth it.0 ≤ levels × specs.After text.now it.1.now λ used. Spaced used it.0
     }
@@ -21,13 +22,13 @@ pub(crate) fn read_spaced(text: &[u8], levels: usize) -> Result<(Value, &[u8]), 
         → specs.Gives result λ it. (it.0 ≡ v) × (it.1.now ≡ rest)
     }
 {
-    match read_value(skip_space(text), levels) {
+    match read_value(keys, skip_space(text), levels) {
         Ok((value, rest)) => Ok((value, skip_space(rest))),
         Err(failure) => Err(failure),
     }
 }
 
-fn read_value(text: &[u8], levels: usize) -> Result<(Value, &[u8]), Failure>
+fn read_value<'a>(keys: &mut Cache<Fnv>, text: &'a [u8], levels: usize) -> Result<(Value, &'a [u8]), Failure>
     ensures sound {
         specs.IfOk result λ it. depth it.0 ≤ levels × specs.After text.now it.1.now λ used. Json used it.0
     }
@@ -58,7 +59,7 @@ fn read_value(text: &[u8], levels: usize) -> Result<(Value, &[u8]), Failure>
         if levels == 0 {
             return Err(Failure { problem: Problem::TooDeep, left: text.len() });
         }
-        return match read_items(rest, levels - 1) {
+        return match read_items(keys, rest, levels - 1) {
             Ok((items, rest)) => Ok((Value::Array(items), rest)),
             Err(failure) => Err(failure),
         };
@@ -67,7 +68,7 @@ fn read_value(text: &[u8], levels: usize) -> Result<(Value, &[u8]), Failure>
         if levels == 0 {
             return Err(Failure { problem: Problem::TooDeep, left: text.len() });
         }
-        return match read_members(rest, levels - 1) {
+        return match read_members(keys, rest, levels - 1) {
             Ok((members, rest)) => Ok((Value::Object(members), rest)),
             Err(failure) => Err(failure),
         };
@@ -79,7 +80,7 @@ fn read_value(text: &[u8], levels: usize) -> Result<(Value, &[u8]), Failure>
 }
 
 /// Reads what follows an array's `[`, up to and with its `]`.
-fn read_items(text: &[u8], levels: usize) -> Result<(Vec<Value>, &[u8]), Failure>
+fn read_items<'a>(keys: &mut Cache<Fnv>, text: &'a [u8], levels: usize) -> Result<(Vec<Value>, &'a [u8]), Failure>
     ensures sound {
         specs.IfOk result λ it. depth_items (items_of it.0) ≤ levels
           × specs.After text.now it.1.now λ used. Json (91 ∷ used) (Array (items_of it.0))
@@ -96,7 +97,7 @@ fn read_items(text: &[u8], levels: usize) -> Result<(Vec<Value>, &[u8]), Failure
     }
     let mut left = text;
     'items: loop {
-        let (item, rest) = match read_spaced(left, levels) {
+        let (item, rest) = match read_spaced(keys, left, levels) {
             Ok(it) => it,
             Err(failure) => return Err(failure),
         };
@@ -111,7 +112,7 @@ fn read_items(text: &[u8], levels: usize) -> Result<(Vec<Value>, &[u8]), Failure
 }
 
 /// Reads what follows an object's `{`, up to and with its `}`.
-fn read_members(text: &[u8], levels: usize) -> Result<(Vec<(String, Value)>, &[u8]), Failure>
+fn read_members<'a>(keys: &mut Cache<Fnv>, text: &'a [u8], levels: usize) -> Result<(Vec<(String, Value)>, &'a [u8]), Failure>
     ensures sound {
         specs.IfOk result λ it. depth_members (members_of it.0) ≤ levels
           × specs.After text.now it.1.now λ used. Json (123 ∷ used) (Object (members_of it.0))
@@ -129,7 +130,7 @@ fn read_members(text: &[u8], levels: usize) -> Result<(Vec<(String, Value)>, &[u
     }
     let mut left = text;
     'members: loop {
-        let (member, rest) = match read_member(left, levels) {
+        let (member, rest) = match read_member(keys, left, levels) {
             Ok(it) => it,
             Err(failure) => return Err(failure),
         };
@@ -144,7 +145,7 @@ fn read_members(text: &[u8], levels: usize) -> Result<(Vec<(String, Value)>, &[u
 }
 
 /// Reads a key, a colon and a value.
-fn read_member(text: &[u8], levels: usize) -> Result<((String, Value), &[u8]), Failure>
+fn read_member<'a>(keys: &mut Cache<Fnv>, text: &'a [u8], levels: usize) -> Result<((String, Value), &'a [u8]), Failure>
     ensures sound {
         specs.IfOk result λ it. depth it.0.1 ≤ levels × specs.After text.now it.1.now λ used. Member used it.0.0 it.0.1
     }
@@ -155,7 +156,7 @@ fn read_member(text: &[u8], levels: usize) -> Result<((String, Value), &[u8]), F
     }
 {
     let (key, rest) = match skip_space(text) {
-        [b'"', rest @ ..] => match read_string(rest) {
+        [b'"', rest @ ..] => match read_key(keys, rest) {
             Ok(it) => it,
             Err(failure) => return Err(failure),
         },
@@ -163,7 +164,7 @@ fn read_member(text: &[u8], levels: usize) -> Result<((String, Value), &[u8]), F
         rest => return Err(Failure { problem: Problem::Unexpected, left: rest.len() }),
     };
     match skip_space(rest) {
-        [b':', rest @ ..] => match read_spaced(rest, levels) {
+        [b':', rest @ ..] => match read_spaced(keys, rest, levels) {
             Ok((value, rest)) => Ok(((key, value), rest)),
             Err(failure) => Err(failure),
         },

@@ -1,0 +1,71 @@
+//! Runs the cache with good and bad hash functions.
+
+#![dialect(Rust)]
+
+#[cfg(test)]
+use cache::{Cache, Fnv, KeyHash};
+
+/// Every key collides with every other.
+#[cfg(test)]
+struct Zero;
+
+#[cfg(test)]
+impl KeyHash for Zero {
+    fn hash(&self, _key: &[u8]) -> u64 {
+        0
+    }
+}
+
+/// Keys of one length collide.
+#[cfg(test)]
+struct Length;
+
+#[cfg(test)]
+impl KeyHash for Length {
+    fn hash(&self, key: &[u8]) -> u64 {
+        key.len() as u64
+    }
+}
+
+/// Asks for each key several times, in an order that mixes hits and misses.
+#[cfg(test)]
+fn check<H: KeyHash>(hasher: H, size: usize) {
+    let mut cache = Cache::new(hasher, size);
+    for round in 0..4 {
+        for i in 0..500usize {
+            let text = (i * (round + 1) % 97).to_string();
+            for _ in 0..2 {
+                match cache.key(text.as_bytes()) {
+                    Some(key) => assert!(key.as_bytes() == text.as_bytes()),
+                    None => panic!("refused a key"),
+                }
+            }
+        }
+    }
+    assert!(cache.key(b"\xff").is_none());
+    assert!(cache.key(b"").is_some());
+    assert!(cache.key(&[b'k'; 1000]).is_some());
+}
+
+#[test]
+fn always_zero() {
+    check(Zero, 1);
+    check(Zero, 1024);
+}
+
+#[test]
+fn by_length() {
+    check(Length, 2);
+    check(Length, 1024);
+}
+
+#[test]
+fn fnv() {
+    check(Fnv, 1);
+    check(Fnv, 1024);
+}
+
+#[test]
+fn no_slots() {
+    check(Zero, 0);
+}

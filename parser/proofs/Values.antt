@@ -305,7 +305,7 @@ value-read_member-returns-clause-sound known = elim known.after-if-len-ge1-2.bra
       | inl found ↦
           let (before, splits, before-is) = known.skip_space.ensures.used in
           let quote-is = first_is known.element-value.starts known.middle-rest.ensures.rest known.if-skip_space-eq34.is in
-          let (used, splits-2, (inner, used-is, chars)) = if_ok known.in-Ok.is known.read_string.ensures.sound in
+          let (used, splits-2, (inner, used-is, chars)) = if_ok known.in-Ok.is known.read_key.ensures.sound in
           let (after, splits-3, after-is) = known.skip_space-2.ensures.used in
           let colon-is = first_is way.element-value-2.starts way.middle-rest-then-skip_space-eq58.ensures.rest way.if-skip_space-eq58.is in
           let (deep, (text, splits-4, value)) = if_ok found.in-Ok-read_spaced.is way.read_spaced.ensures.sound in

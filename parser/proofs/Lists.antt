@@ -324,3 +324,22 @@ parse-returns-clause-complete known v valid deep is =
           ]
       | inr way ↦ absurd (impossible way.in-Err.is gives)
     ]
+
+empty : (rest : List ℕ) → length rest < 1 → rest ≡ []
+empty [] _ = refl
+empty (_ ∷ _) few = absurd omega
+
+pub parse-returns-clause-sound {𝓁} : needs.parse-returns-clause-sound-goal {𝓁}
+parse-returns-clause-sound known v is = elim known.match-read_spaced.branch [
+  | inl way ↦ elim way.if-len-ge1.branch [
+      | inl more ↦ absurd (grind only (is, way.value-2-is, more.value-2-is))
+      | inr end ↦
+          let (deep, (used, splits, json)) = if_ok way.in-Ok.is known.read_spaced.ensures.sound in
+          let v-is : way.in-Ok.field-0.0 ≡ v = grind only (is, way.value-2-is, end.value-2-is) in
+          let whole : used ≡ known.args.text.now =
+              sym (splits ∙ ap (used ++◌) (empty way.in-Ok.field-0.1.now end.if-len-ge1.is) ∙ append-nil used) in
+          subst (λ w. Spaced known.args.text.now w × depth w ≤ 254) v-is
+            (subst (λ l. Spaced l way.in-Ok.field-0.0) whole json, deep)
+    ]
+  | inr way ↦ absurd (grind only (is, way.value-2-is))
+]

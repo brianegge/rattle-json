@@ -5,7 +5,6 @@ from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Text.Utf8 use IsScalar, IsUtf8, encode
 use Rattle.parser.crate.needs as needs
-from Rattle.std.contracts use string-FromUtf8Error-Value, string-String-Value
 from Rattle.parser.specs use After, Gives, Hex4, IfOk
 from Rattle.value.specs use escape, escape_all, hex_digit
 from Rattle.value.specs.Grammar use
@@ -201,55 +200,36 @@ rest_is one two = grind
 pub impossible : {A E : Type 0} {result : Result A E} {it : E} {Holds : A → Type 0} → result ≡ Err it → Gives result Holds → ⊥
 impossible is holds = subst (λ r. Gives r _) is holds
 
--- What `String::from_utf8` promises
-abbrev FromBytes : List ℕ → Result string-String-Value string-FromUtf8Error-Value → Type 0
-FromBytes bytes (Ok text) = IsUtf8 bytes × (text ≡ bytes)
-FromBytes bytes (Err _) = ¬ (IsUtf8 bytes)
-
-pub string-read_string-returns-in_34-clause-sound {𝓁} : needs.string-read_string-returns-in_34-clause-sound-goal {𝓁}
-string-read_string-returns-in_34-clause-sound known =
+pub string-read_chars-returns-in_34-clause-sound {𝓁} : needs.string-read_chars-returns-in_34-clause-sound-goal {𝓁}
+string-read_chars-returns-in_34-clause-sound known =
     let (used, splits, build) = known.chars.invariant.0 in
     let left-is : known.chars.left.now ≡ 34 ∷ known.middle-rest.result.now = grind in
     let chars : Chars used known.chars.out =
         subst (λ l. Chars l known.chars.out) (append-nil used)
           (subst (Chars (used ++ [])) (append-nil known.chars.out) (build [] [] none)) in
-    elim known.match-from_utf8.branch [
-      | inl way ↦
-          let (_, same) = subst (FromBytes known.chars.out) way.in-Ok.is known.from_utf8.ensures.value in
-          so_ok way.value-2-is
-            (used ++ [ 34 ], splits ∙ ap (used ++◌) left-is ∙ sym (append_assoc used [ 34 ] _),
-              (used, refl, subst (Chars used) (sym same) chars))
-      | inr way ↦ unless_ok way.value-2-is
-    ]
+    (used ++ [ 34 ], splits ∙ ap (used ++◌) left-is ∙ sym (append_assoc used [ 34 ] _), (used, refl, chars))
 
-pub string-read_string-returns-in_34-clause-complete {𝓁} : needs.string-read_string-returns-in_34-clause-complete-goal {𝓁}
-string-read_string-returns-in_34-clause-complete known s rest utf8 is =
+pub string-read_chars-returns-in_34-clause-complete {𝓁} : needs.string-read_chars-returns-in_34-clause-complete-goal {𝓁}
+string-read_chars-returns-in_34-clause-complete known s rest is =
     let (todo, s-is, left-is) = known.chars.invariant.1 s rest is in
     elim (starts known.element-left.value (drop 1 known.chars.left.now) todo rest (sym known.element-left.starts ∙ left-is)) [
-      | inl (_, none-left, rest-is) ↦
-          let out-is : s ≡ known.chars.out = s-is ∙ ap (known.chars.out ++◌) none-left ∙ append-nil _ in
-          elim known.match-from_utf8.branch [
-            | inl way ↦
-                let (_, same) = subst (FromBytes known.chars.out) way.in-Ok.is known.from_utf8.ensures.value in
-                so_gives way.value-2-is (same ∙ sym out-is, grind)
-            | inr way ↦ absurd (subst (FromBytes known.chars.out) way.in-Err.is known.from_utf8.ensures.value (subst IsUtf8 out-is utf8))
-          ]
+      | inl (_, none-left, rest-is) ↦ (sym (s-is ∙ ap (known.chars.out ++◌) none-left ∙ append-nil _), grind)
       | inr (d, others, _, inl (slash-is, _, _)) ↦ absurd omega
       | inr (d, others, _, inr (_, not-quote, _, _, _)) ↦ absurd (not-quote known.in_34.is)
     ]
 
-pub string-read_string-returns-in-Err-clause-complete {𝓁} : needs.string-read_string-returns-in-Err-clause-complete-goal {𝓁}
-string-read_string-returns-in-Err-clause-complete known s rest utf8 is =
+pub string-read_chars-returns-in-Err-clause-complete {𝓁} : needs.string-read_chars-returns-in-Err-clause-complete-goal {𝓁}
+string-read_chars-returns-in-Err-clause-complete known s rest is =
     let (todo, s-is, left-is) = known.chars.invariant.1 s rest is in
     elim (starts known.element-left.value (drop 1 known.chars.left.now) todo rest (sym known.element-left.starts ∙ left-is)) [
       | inl (quote-is, _, _) ↦ grind
       | inr (d, others, _, inl (_, split, special)) ↦
-          impossible known.in-Err-read_escape.is (known.read_escape.ensures.complete d (escape_all others ++ [ 34 ] ++ rest) grind special)
+          impossible known.in-Err.is (known.read_escape.ensures.complete d (escape_all others ++ [ 34 ] ++ rest) grind special)
       | inr (d, others, _, inr (_, _, not-slash, _, _)) ↦ grind
     ]
 
-pub string-read_string-returns-then-c-lt32-clause-complete {𝓁} : needs.string-read_string-returns-then-c-lt32-clause-complete-goal {𝓁}
-string-read_string-returns-then-c-lt32-clause-complete known s rest utf8 is =
+pub string-read_chars-returns-then-c-lt32-clause-complete {𝓁} : needs.string-read_chars-returns-then-c-lt32-clause-complete-goal {𝓁}
+string-read_chars-returns-then-c-lt32-clause-complete known s rest is =
     let (todo, s-is, left-is) = known.chars.invariant.1 s rest is in
     elim (starts known.element-left.value (drop 1 known.chars.left.now) todo rest (sym known.element-left.starts ∙ left-is)) [
       | inl (quote-is, _, _) ↦ omega
@@ -274,8 +254,8 @@ step used one out ones text left left' out' text-is left-is out-is char build =
             (subst (Chars (used ++ (one ++ inner))) (sym (append_assoc out ones meaning))
               (build (one ++ inner) (ones ++ meaning) (more char rest)))))
 
-pub string-read_string-chars-preserved {𝓁} : needs.string-read_string-chars-preserved-goal {𝓁}
-string-read_string-chars-preserved known =
+pub string-read_chars-chars-preserved {𝓁} : needs.string-read_chars-chars-preserved-goal {𝓁}
+string-read_chars-chars-preserved known =
     let (used, splits, build) = known.chars.invariant.0 in
     let further : (s rest : List ℕ) → known.args.text.now ≡ escape_all s ++ [ 34 ] ++ rest
         → (todo : List ℕ) × (s ≡ known.chars.out ++ todo)
@@ -285,13 +265,13 @@ string-read_string-chars-preserved known =
     elim known.match-left.branch [
       | inl way ↦
           let left-is : known.chars.left.now ≡ 92 ∷ way.middle-rest-in_92.result.now = grind in
-          let (text, text-is, (ones, out-is, char)) = if_ok way.in-Ok-read_escape.is way.read_escape.ensures.sound in
+          let (text, text-is, (ones, out-is, char)) = if_ok way.in-Ok.is way.read_escape.ensures.sound in
           (step used (92 ∷ text) known.chars.out ones known.args.text.now known.chars.left.now known.match-left.left.now
               known.match-left.out splits grind grind char build,
             λ s rest is. let (todo, s-is, way-on) = further s rest is in elim way-on [
               | inl (quote-is, _, _) ↦ absurd grind
               | inr (d, others, todo-is, inl (_, split, special)) ↦
-                  let (rest-is, pushed) = if_gives way.in-Ok-read_escape.is
+                  let (rest-is, pushed) = if_gives way.in-Ok.is
                       (way.read_escape.ensures.complete d (escape_all others ++ [ 34 ] ++ rest) grind special) in
                   (others,
                     s-is ∙ ap (known.chars.out ++◌) todo-is ∙ sym (append_assoc known.chars.out [ d ] others)

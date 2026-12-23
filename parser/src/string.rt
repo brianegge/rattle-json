@@ -1,6 +1,7 @@
 //! Strings and their escapes.
 
 use crate::error::{Failure, Problem};
+use cache::{Cache, Fnv};
 
 ghost { from Rattle.core.specs.Text.Utf8 use IsUtf8 };
 ghost { from Rattle.value.specs use escape, escape_all };
@@ -17,15 +18,54 @@ pub(crate) fn read_string(text: &[u8]) -> Result<(String, &[u8]), Failure>
         → specs.Gives result λ it. (it.0 ≡ s) × (it.1.now ≡ rest)
     }
 {
+    let (bytes, rest) = match read_chars(text) {
+        Ok(it) => it,
+        Err(failure) => return Err(failure),
+    };
+    match String::from_utf8(bytes) {
+        Ok(string) => Ok((string, rest)),
+        Err(_) => Err(Failure { problem: Problem::NotUtf8, left: text.len() }),
+    }
+}
+
+/// The same for an object's key, which may come from the cache.
+pub(crate) fn read_key<'a>(keys: &mut Cache<Fnv>, text: &'a [u8]) -> Result<(String, &'a [u8]), Failure>
+    ensures sound {
+        specs.IfOk result λ it. specs.After text.now it.1.now λ used.
+          (inner : List ℕ) × (used ≡ inner ++ [ 34 ]) × Chars inner it.0
+    }
+    ensures complete {
+        (s rest : List ℕ) → IsUtf8 s → text.now ≡ escape_all s ++ [ 34 ] ++ rest
+        → specs.Gives result λ it. (it.0 ≡ s) × (it.1.now ≡ rest)
+    }
+{
+    let (bytes, rest) = match read_chars(text) {
+        Ok(it) => it,
+        Err(failure) => return Err(failure),
+    };
+    match keys.key(&bytes) {
+        Some(string) => Ok((string, rest)),
+        None => Err(Failure { problem: Problem::NotUtf8, left: text.len() }),
+    }
+}
+
+/// Reads up to and with the last quote, and gives the bytes that the text stands for.
+fn read_chars(text: &[u8]) -> Result<(Vec<u8>, &[u8]), Failure>
+    ensures sound {
+        specs.IfOk result λ it. specs.After text.now it.1.now λ used.
+          (inner : List ℕ) × (used ≡ inner ++ [ 34 ]) × Chars inner it.0
+    }
+    ensures complete {
+        (s rest : List ℕ) → text.now ≡ escape_all s ++ [ 34 ] ++ rest
+        → specs.Gives result λ it. (it.0 ≡ s) × (it.1.now ≡ rest)
+    }
+{
     let mut out: Vec<u8> = Vec::new();
     let mut left = text;
     'chars: loop {
         match left {
             [b'"', rest @ ..] => {
-                return match String::from_utf8(out) {
-                    Ok(string) => Ok((string, rest)),
-                    Err(_) => Err(Failure { problem: Problem::NotUtf8, left: left.len() }),
-                };
+                return Ok((out, rest));
             }
             [b'\\', rest @ ..] => match read_escape(rest, &mut out) {
                 Ok(rest) => left = rest,
