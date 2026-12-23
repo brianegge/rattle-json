@@ -1,0 +1,23 @@
+-- The spec at work: each side is computed.
+
+from Rattle.value.specs use depth, render
+from Rattle.value.types use
+    Array, Int, Null, Object, Str, Value, Value-Object-pair-list-cons, Value-Object-pair-list-nil,
+    Value-Object-pair-make, Value-list-cons, Value-list-nil
+from RattleIntegers.Integer use negsuc, pos
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+abbrev sample : Value
+sample = Array (Value-list-cons (Int (negsuc 11)) (Value-list-cons (Str [ 97, 10, 1 ])
+    (Value-list-cons (Object (Value-Object-pair-list-cons (Value-Object-pair-make [ 107 ] Null)
+      Value-Object-pair-list-nil)) (Value-list-cons (Array Value-list-nil) Value-list-nil))))
+
+-- [-12,"a\n\u0001",{"k":null},[]]
+pub renders_sample : render sample ≡
+    [ 91, 45, 49, 50, 44, 34, 97, 92, 110, 92, 117, 48, 48, 48, 49, 34, 44, 123, 34, 107, 34, 58,
+      110, 117, 108, 108, 125, 44, 91, 93, 93 ]
+renders_sample = refl
+
+pub nests_twice : depth sample ≡ 2
+nests_twice = refl

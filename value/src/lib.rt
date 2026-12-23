@@ -1,0 +1,14 @@
+//! A JSON document whose numbers are integers.
+
+#![targets("x86_64-linux")]
+
+#[derive(Drop)]
+pub enum Value {
+    Null,
+    Bool(bool),
+    Int(i64),
+    Str(String),
+    Array(Vec<Value>),
+    /// In order, and a key may come twice.
+    Object(Vec<(String, Value)>),
+}
