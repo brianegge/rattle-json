@@ -139,13 +139,4 @@ extension. Revert them afterwards. Neither passes its proofs.
 
 ## The price
 
-It has no options, few types, and far less speed. Best of 60 runs on one machine, in MB/s:
-
-| Document | rattle-json dumps / loads | orjson 3.13.0 | Python's json |
-|---|---|---|---|
-| Records | 127 / 68 | 1243 / 232 | 121 / 115 |
-| Integers | 226 / 271 | 746 / 816 | 283 / 309 |
-| Floats | 155 / 209 | 933 / 628 | 46 / 95 |
-| Long strings | 601 / 813 | 18880 / 3261 | 783 / 1387 |
-
-It copies everything through a `Value`, and it handles a byte at a time. Neither is needed for the proofs.
+It has no options, few types, and far less speed: see [Performance](../README.md#performance).

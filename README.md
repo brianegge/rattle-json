@@ -2,7 +2,7 @@
 
 A small verified JSON reader and writer in [Rattle](https://github.com/anthropics/rattle), inspired by
 the bugs that orjson had in December 2026: writes past a buffer whose room was miscounted, and a key
-cache that trusted a hash. It is a demo, not a replacement for orjson. It has no
+cache that trusted a hash. It is a proof of concept, not a replacement for orjson. It has no
 SIMD, and it shares no code with orjson. [`safety/`](safety/README.md) compares the two on
 orjson's published advisories, through a Python extension whose outer layer is not proved.
 
@@ -88,13 +88,39 @@ by testing: about 1 random float in 5,000 differed.
 
 - The error message and its byte offset. The proofs say when a text is refused, not what the message says.
 - That nothing runs out of stack at 254 levels.
-- Speed: see `safety/README.md`. The cache clones its keys, so it shows the proof, not a gain.
+- Speed: see [Performance](#performance).
 
 `tests/compare.py` compares the program with Python's `json` module on random documents, random
 bit patterns, points halfway between two floats,
 spoiled ones, nesting from 0 to 260, and outputs just below, at and above powers of two up to 2^20.
 Python accepts lone surrogates, larger integers and deeper nesting, so the script expects those to differ.
 `safety/floats.py` compares the extension with orjson on millions of floats.
+
+## Performance
+
+It is much slower than orjson. The Python extension, in MB/s of JSON, where higher is better:
+
+| Document | rattle-json dumps / loads | orjson 3.13.0 | Python's json |
+|---|---|---|---|
+| Records | 134 / 69 | 1242 / 233 | 130 / 122 |
+| Integers | 233 / 273 | 746 / 822 | 292 / 324 |
+| Floats | 161 / 211 | 935 / 628 | 49 / 98 |
+| Long strings | 621 / 836 | 18927 / 3258 | 818 / 1425 |
+
+Each figure is the best of 60 calls, on an Intel Core i9-10850K with CPython 3.12.3. A second run was within
+about 5%. The documents are made up: 2,000 small records, 20,000 integers, 20,000 floats, and 200 strings of
+2,400 bytes.
+
+So orjson is 3 to 30 times as fast at `dumps`, and 3 to 4 times as fast at `loads`. Python's own `json` is
+faster too, except on floats and at writing records, where the two are level.
+
+The extension copies everything through a `Value` and handles a byte at a time, and the key cache clones its keys.
+The proofs need none of that. To measure it yourself, get both
+extensions as in [`safety/README.md`](safety/README.md#running-the-comparison), then:
+
+```
+PYTHONPATH=/tmp/ours:/tmp/orjson python3 safety/bench.py
+```
 
 ## The proofs matter
 
@@ -115,7 +141,16 @@ is weak evidence, since a harmless change to code with a hand-written proof is r
 
 ## Build and test
 
-It expects a built Rattle checkout at `../rattle`.
+It needs x86-64 Linux with AVX2, Bazelisk installed as `bazel`, and Rattle built from source beside this folder.
+Rattle's authors say that takes four to six hours and 32 GiB of memory. Follow
+[their instructions](https://github.com/anthropics/rattle/blob/main/rattle/README.md#building-from-source). We only tried commit `3237c14`, of 2026-12-17:
+
+```
+git clone https://github.com/anthropics/rattle.git ../rattle
+git -C ../rattle checkout 3237c1496bb7566637d2bacf51c67d8c984d4e56
+```
+
+Then:
 
 ```
 bazel build //...          # proves everything; this is the verdict
@@ -136,6 +171,10 @@ python3 tests/compare.py   # needs the build; takes an optional seed
 | `cli`, `json` | System calls and the program |
 | `bridge` | Builds a value and takes one apart, piece by piece, for callers like C |
 | `python` | The Python extension: not proved |
+
+## License
+
+[Apache License 2.0](LICENSE), the same as Rattle's, since parts are adapted from it. See [`NOTICE`](NOTICE).
 
 `cli/` is adapted from Rattle's `examples/zlib/cli`, under the Apache License 2.0. See `cli/LICENSE` and
 `cli/NOTICE`.

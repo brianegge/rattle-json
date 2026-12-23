@@ -1,0 +1,8 @@
+rattle-json
+
+This product includes software from Rattle (https://github.com/anthropics/rattle),
+Copyright 2026 Anthropic PBC, under the Apache License 2.0:
+
+- cli/ is adapted from Rattle's examples/zlib/cli. See cli/NOTICE.
+- floats/lemmas/ is adapted in part from Rattle's proof that its floats read back.
+  Each file says which part. See floats/NOTICE.
