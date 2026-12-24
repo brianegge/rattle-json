@@ -17,4 +17,9 @@ with tempfile.TemporaryDirectory() as out:
         ok = words in run.stdout.decode() + run.stderr.decode()
         missed += not ok
         print("ok    " if ok else "MISSED", text.decode(), words)
+    run = subprocess.run([sys.executable, HERE.parent / "changing.py", "1", "200", f"{pathlib.Path(out, 'planted')}:planted"], capture_output=True, text=True)
+    for test in "change", "threads", "leaks":
+        ok = f"planted {test}: " in run.stdout and f"planted {test}: 0 " not in run.stdout
+        missed += not ok
+        print("ok    " if ok else "MISSED", test)
 sys.exit(missed != 0)

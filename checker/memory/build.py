@@ -15,7 +15,8 @@ CHANGED = ("--memory", "--memory-swap", "--pids-limit", "--timeout")
 LIMITS = [it for it in sandbox.LIMITS if it.split("=")[0] not in CHANGED] + [
     "--memory=8g", "--memory-swap=8g", "--pids-limit=512", "--timeout=600", "--cpus=6", "--tmpfs=/work:rw,size=4g,nosuid,nodev,exec"]
 VENDOR = """set -e; cp -r /package /work/src; cd /work/src; export CARGO_HOME=/work/cargo; mkdir -p .cargo
-cargo vendor --locked --versioned-dirs vendor-crates >.cargo/config.toml; tar cf - ."""
+locked=--locked; [ -e Cargo.lock ] || locked=
+cargo vendor $locked --versioned-dirs vendor-crates >>.cargo/config.toml; tar cf - ."""
 
 
 def container(limits, source, *command):
@@ -29,10 +30,15 @@ def unpack(data, folder):
     tarfile.open(fileobj=io.BytesIO(data)).extractall(folder, filter="data")
 
 
+def brings_crates(source):
+    settings = source / ".cargo/config.toml"
+    return settings.exists() and "vendored-sources" in settings.read_text()
+
+
 def build(out, name, source):
     source = pathlib.Path(source)
     with tempfile.TemporaryDirectory() as folder:
-        if (source / "Cargo.lock").exists() and not (source / ".cargo").exists():
+        if (source / "Cargo.toml").exists() and not brings_crates(source):
             online = [it for it in LIMITS if it != "--network=none"]
             code, data, errors = container(online, source, "bash", "-c", VENDOR)
             if code:
@@ -57,4 +63,5 @@ def main():
             print(text)
 
 
-main()
+if __name__ == "__main__":
+    main()

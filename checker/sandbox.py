@@ -66,16 +66,16 @@ MEMORY = {"image": "localhost/checker-memory", "python": ["-s", "-P", "-B"], "en
     "UBSAN_OPTIONS=print_stacktrace=1", "ASAN_SYMBOLIZER_PATH=/usr/bin/llvm-symbolizer"]}
 
 
-def command(script, package=None, *arguments, limits=LIMITS, image=IMAGE, python=("-I", "-B"), environment=()):
+def command(script, package=None, *arguments, limits=LIMITS, image=IMAGE, python=("-I", "-B"), environment=(), beside=()):
     """The command that runs `script` with the folder `package` at /package. Its standard streams are pipes."""
-    seen = [(script, "/run.py")] + ([(package, "/package")] if package else [])
+    seen = [(script, "/run.py")] + ([(package, "/package")] if package else []) + [(it, f"/{pathlib.Path(it).name}") for it in beside]
     mounts = [f"--mount=type=bind,source={pathlib.Path(it).resolve()},target={to},readonly" for it, to in seen]
     return ["podman", "run", "--rm", "--interactive", *limits, *mounts, *(f"--env={it}" for it in environment), image,
             "python3", *python, "/run.py", *arguments]
 
 
-def run(script, package=None, *arguments, limits=LIMITS, memory=False, image=IMAGE, **options):
-    line = command(script, package, *arguments, limits=limits, **(MEMORY if memory else {"image": image}))
+def run(script, package=None, *arguments, limits=LIMITS, memory=False, image=IMAGE, beside=(), **options):
+    line = command(script, package, *arguments, limits=limits, beside=beside, **(MEMORY if memory else {"image": image}))
     return subprocess.run(line, cwd=FOLDER.name, **options)
 
 

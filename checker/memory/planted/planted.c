@@ -20,6 +20,23 @@ static PyObject *loads(PyObject *self, PyObject *text) {
     return PyLong_FromLong(sum * 0);
 }
 
-static PyMethodDef methods[] = {{"loads", loads, METH_O, NULL}, {NULL, NULL, 0, NULL}};
+// dumps(value, default, option) holds on to a list's items without owning them while `default` runs, and leaks for tuples.
+static PyObject *dumps(PyObject *self, PyObject *args) {
+    PyObject *value, *function, *option;
+    if (!PyArg_ParseTuple(args, "OOO", &value, &function, &option)) return NULL;
+    if (PyTuple_Check(value)) { volatile char *lost = malloc(10); lost[0] = 1; }
+    if (PyList_Check(value) && function != Py_None) {
+        Py_ssize_t size = PyList_GET_SIZE(value);
+        PyObject **items = ((PyListObject *)value)->ob_item;
+        for (Py_ssize_t i = 0; i < size; i++) {
+            PyObject *made = PyObject_CallOneArg(function, items[i]);
+            if (!made) return NULL;
+            Py_DECREF(made);
+        }
+    }
+    return PyBytes_FromString("1");
+}
+
+static PyMethodDef methods[] = {{"loads", loads, METH_O, NULL}, {"dumps", dumps, METH_VARARGS, NULL}, {NULL, NULL, 0, NULL}};
 static struct PyModuleDef module = {PyModuleDef_HEAD_INIT, "planted", NULL, -1, methods, NULL, NULL, NULL, NULL};
 PyMODINIT_FUNC PyInit_planted(void) { return PyModule_Create(&module); }
