@@ -46,6 +46,14 @@ impl-Builder-close_object-returns-else-pair_up-clause-refused known _ front memb
     let refused : (all : _) → known.split_off-parts.result ≢ waiting all = grind only (known.pair_up-members.ensures.value, known.in-None.is) in
     refused members rest
 
+-- Only what was split off is lost.
+pub impl-Builder-close_object-returns-else-pair_up-clause-kept {𝓁} : needs.impl-Builder-close_object-returns-else-pair_up-clause-kept-goal {𝓁}
+impl-Builder-close_object-returns-else-pair_up-clause-kept known _ =
+    let split = known.split_off-parts.ensures in
+    (known.split_off-parts.result,
+      grind only (split.front, split.rest, known.end-self, take-append-drop (known.len-len.result - 2 * known.args.count) known.args.self.old.values),
+      omega only (split.takes, known.len-len.ensures.value))
+
 pub pair_up-returns-else-key {𝓁} : needs.pair_up-returns-else-key-goal {𝓁}
 pair_up-returns-else-key known all is =
     let first = known.in-Some.field-0 in

@@ -223,7 +223,8 @@ value-read_items-returns-then-skip_space-eq93-clause-sound known =
     let none-yet = known.new-items.ensures.value in
     (subst (λ l. depth_items (Value-list-back l) ≤ known.args.levels) (sym none-yet) omega,
       (used ++ [ 93 ], splits ∙ ap (used ++◌) bracket ∙ sym (append_assoc used [ 93 ] _),
-        subst (λ l. Json (91 ∷ (used ++ [ 93 ])) (Array (Value-list-back l))) (sym none-yet) (empty_array space)))
+        subst (λ l. Json (91 ∷ (used ++ [ 93 ])) (Array (Value-list-back l))) (sym none-yet) (empty_array space)),
+      subst (λ l. Valid_items (Value-list-back l)) (sym none-yet) tt)
 
 pub value-read_items-returns-then-skip_space-eq93-clause-complete {𝓁} : needs.value-read_items-returns-then-skip_space-eq93-clause-complete-goal {𝓁}
 value-read_items-returns-then-skip_space-eq93-clause-complete known all used rest json valid deep is =
@@ -241,19 +242,20 @@ value-read_items-returns-then-skip_space-eq93-clause-complete known all used res
 
 pub value-read_items-returns-then-rest-eq93-clause-sound {𝓁} : needs.value-read_items-returns-then-rest-eq93-clause-sound-goal {𝓁}
 value-read_items-returns-then-rest-eq93-clause-sound known =
-    let ((used, splits, build), deeper, _) = known.items.invariant in
-    let (deep, (text, splits-2, item)) = if_ok known.in-Ok.is known.read_spaced.ensures.sound in
+    let ((used, splits, build), deeper, _, still) = known.items.invariant in
+    let (deep, (text, splits-2, item), valid) = if_ok known.in-Ok.is known.read_spaced.ensures.sound in
     let bracket = first_is known.element-rest.starts known.middle-rest-then-rest-eq93.ensures.rest known.if-rest-eq93.is in
     let pushed = known.push.ensures.value in
     (subst (λ l. depth_items (Value-list-back l) ≤ known.args.levels) (sym pushed)
         (deeper [ known.in-Ok.field-0.0 ] (omega only deep)),
       ((used ++ text) ++ [ 93 ], grind only (splits, splits-2, bracket, append_assoc),
         subst (λ l. Json (91 ∷ ((used ++ text) ++ [ 93 ])) (Array (Value-list-back l))) (sym pushed)
-          (array (build text [ known.in-Ok.field-0.0 ] (last_item item)))))
+          (array (build text [ known.in-Ok.field-0.0 ] (last_item item)))),
+      subst (λ l. Valid_items (Value-list-back l)) (sym pushed) (still [ known.in-Ok.field-0.0 ] (valid, tt)))
 
 pub value-read_items-returns-then-rest-eq93-clause-complete {𝓁} : needs.value-read_items-returns-then-rest-eq93-clause-complete-goal {𝓁}
 value-read_items-returns-then-rest-eq93-clause-complete known all used rest json valid deep is =
-    let (_, _, written) = known.items.invariant in
+    let (_, _, written, _) = known.items.invariant in
     let (inner, items, whole) = some_items all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
         (elim known.not-then-len-ge1.branch [
             | inl way ↦ inl way.if-len-ge1.is
@@ -274,7 +276,7 @@ value-read_items-returns-then-rest-eq93-clause-complete known all used rest json
 
 pub value-read_items-returns-in-Err-clause-complete {𝓁} : needs.value-read_items-returns-in-Err-clause-complete-goal {𝓁}
 value-read_items-returns-in-Err-clause-complete known all used rest json valid deep is =
-    let (_, _, written) = known.items.invariant in
+    let (_, _, written, _) = known.items.invariant in
     let (inner, items, whole) = some_items all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
         (elim known.not-then-len-ge1.branch [
             | inl way ↦ inl way.if-len-ge1.is
@@ -288,7 +290,7 @@ value-read_items-returns-in-Err-clause-complete known all used rest json valid d
 
 pub value-read_items-returns-then-len-eq0-clause-complete {𝓁} : needs.value-read_items-returns-then-len-eq0-clause-complete-goal {𝓁}
 value-read_items-returns-then-len-eq0-clause-complete known all used rest json valid deep is =
-    let (_, _, written) = known.items.invariant in
+    let (_, _, written, _) = known.items.invariant in
     let (inner, items, whole) = some_items all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
         (elim known.not-then-len-ge1.branch [
             | inl way ↦ inl way.if-len-ge1.is
@@ -306,7 +308,7 @@ value-read_items-returns-then-len-eq0-clause-complete known all used rest json v
 
 pub value-read_items-returns-else-len-eq0-clause-complete {𝓁} : needs.value-read_items-returns-else-len-eq0-clause-complete-goal {𝓁}
 value-read_items-returns-else-len-eq0-clause-complete known all used rest json valid deep is =
-    let (_, _, written) = known.items.invariant in
+    let (_, _, written, _) = known.items.invariant in
     let (inner, items, whole) = some_items all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
         (elim known.not-then-len-ge1.branch [
             | inl way ↦ inl way.if-len-ge1.is
@@ -330,8 +332,8 @@ value-read_items-returns-else-len-eq0-clause-complete known all used rest json v
 
 pub value-read_items-items-preserved {𝓁} : needs.value-read_items-items-preserved-goal {𝓁}
 value-read_items-items-preserved known =
-    let ((used, splits, build), deeper, written) = known.items.invariant in
-    let (item-deep, (text, splits-2, item)) = if_ok known.in-Ok.is known.read_spaced.ensures.sound in
+    let ((used, splits, build), deeper, written, still) = known.items.invariant in
+    let (item-deep, (text, splits-2, item), item-valid) = if_ok known.in-Ok.is known.read_spaced.ensures.sound in
     let comma = first_is known.element-rest.starts known.middle-rest-then-rest-eq44.ensures.rest known.if-rest-eq44.is in
     let v = known.in-Ok.field-0.0 in
     let pushed : (more : List Value) → known.borrow-push.new ++ more ≡ known.items.items ++ (v ∷ more) =
@@ -353,7 +355,8 @@ value-read_items-items-preserved known =
           | inr (two, later, valid, deep, tail-is) ↦
               (others, two, later, all-is ∙ ap (known.items.items ++◌) (more-is ∙ ap (λ i. i ∷ others) (sym v-is)) ∙ sym (pushed others),
                 valid, deep, ap (drop 1) (sym comma ∙ rest-is ∙ tail-is))
-        ])
+        ],
+      λ more valid. subst (λ l. Valid_items (Value-list-back l)) (sym (pushed more)) (still (v ∷ more) (item-valid, valid)))
 
 -- ---- Objects
 
@@ -364,7 +367,8 @@ value-read_members-returns-then-skip_space-eq125-clause-sound known =
     let none-yet = known.new-members.ensures.value in
     (subst (λ l. depth_members (Value-Object-pair-list-back l) ≤ known.args.levels) (sym none-yet) omega,
       (used ++ [ 125 ], splits ∙ ap (used ++◌) bracket ∙ sym (append_assoc used [ 125 ] _),
-        subst (λ l. Json (123 ∷ (used ++ [ 125 ])) (Object (Value-Object-pair-list-back l))) (sym none-yet) (empty_object space)))
+        subst (λ l. Json (123 ∷ (used ++ [ 125 ])) (Object (Value-Object-pair-list-back l))) (sym none-yet) (empty_object space)),
+      subst (λ l. Valid_members (Value-Object-pair-list-back l)) (sym none-yet) tt)
 
 pub value-read_members-returns-then-skip_space-eq125-clause-complete {𝓁} : needs.value-read_members-returns-then-skip_space-eq125-clause-complete-goal {𝓁}
 value-read_members-returns-then-skip_space-eq125-clause-complete known all used rest json valid deep is =
@@ -382,19 +386,20 @@ value-read_members-returns-then-skip_space-eq125-clause-complete known all used 
 
 pub value-read_members-returns-then-rest-eq125-clause-sound {𝓁} : needs.value-read_members-returns-then-rest-eq125-clause-sound-goal {𝓁}
 value-read_members-returns-then-rest-eq125-clause-sound known =
-    let ((used, splits, build), deeper, _) = known.members.invariant in
-    let (deep, (text, splits-2, item)) = if_ok known.in-Ok.is known.read_member.ensures.sound in
+    let ((used, splits, build), deeper, _, still) = known.members.invariant in
+    let (deep, (text, splits-2, item), utf8, valid) = if_ok known.in-Ok.is known.read_member.ensures.sound in
     let bracket = first_is known.element-rest.starts known.middle-rest-then-rest-eq125.ensures.rest known.if-rest-eq125.is in
     let pushed = known.push.ensures.value in
     (subst (λ l. depth_members (Value-Object-pair-list-back l) ≤ known.args.levels) (sym pushed)
         (deeper [ known.in-Ok.field-0.0 ] (omega only deep)),
       ((used ++ text) ++ [ 125 ], grind only (splits, splits-2, bracket, append_assoc),
         subst (λ l. Json (123 ∷ ((used ++ text) ++ [ 125 ])) (Object (Value-Object-pair-list-back l))) (sym pushed)
-          (object (build text [ known.in-Ok.field-0.0 ] (last_member item)))))
+          (object (build text [ known.in-Ok.field-0.0 ] (last_member item)))),
+      subst (λ l. Valid_members (Value-Object-pair-list-back l)) (sym pushed) (still [ known.in-Ok.field-0.0 ] (utf8, valid, tt)))
 
 pub value-read_members-returns-in-Err-clause-complete {𝓁} : needs.value-read_members-returns-in-Err-clause-complete-goal {𝓁}
 value-read_members-returns-in-Err-clause-complete known all used rest json valid deep is =
-    let (_, _, written) = known.members.invariant in
+    let (_, _, written, _) = known.members.invariant in
     let (inner, members, whole) = some_members all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
         (elim known.not-then-len-ge1.branch [
             | inl way ↦ inl way.if-len-ge1.is
@@ -408,7 +413,7 @@ value-read_members-returns-in-Err-clause-complete known all used rest json valid
 
 pub value-read_members-returns-then-rest-eq125-clause-complete {𝓁} : needs.value-read_members-returns-then-rest-eq125-clause-complete-goal {𝓁}
 value-read_members-returns-then-rest-eq125-clause-complete known all used rest json valid deep is =
-    let (_, _, written) = known.members.invariant in
+    let (_, _, written, _) = known.members.invariant in
     let (inner, members, whole) = some_members all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
         (elim known.not-then-len-ge1.branch [
             | inl way ↦ inl way.if-len-ge1.is
@@ -429,7 +434,7 @@ value-read_members-returns-then-rest-eq125-clause-complete known all used rest j
 
 pub value-read_members-returns-then-len-eq0-clause-complete {𝓁} : needs.value-read_members-returns-then-len-eq0-clause-complete-goal {𝓁}
 value-read_members-returns-then-len-eq0-clause-complete known all used rest json valid deep is =
-    let (_, _, written) = known.members.invariant in
+    let (_, _, written, _) = known.members.invariant in
     let (inner, members, whole) = some_members all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
         (elim known.not-then-len-ge1.branch [
             | inl way ↦ inl way.if-len-ge1.is
@@ -447,7 +452,7 @@ value-read_members-returns-then-len-eq0-clause-complete known all used rest json
 
 pub value-read_members-returns-else-len-eq0-clause-complete {𝓁} : needs.value-read_members-returns-else-len-eq0-clause-complete-goal {𝓁}
 value-read_members-returns-else-len-eq0-clause-complete known all used rest json valid deep is =
-    let (_, _, written) = known.members.invariant in
+    let (_, _, written, _) = known.members.invariant in
     let (inner, members, whole) = some_members all rest json is known.skip_space.ensures.used known.skip_space.ensures.stops
         (elim known.not-then-len-ge1.branch [
             | inl way ↦ inl way.if-len-ge1.is
@@ -471,8 +476,8 @@ value-read_members-returns-else-len-eq0-clause-complete known all used rest json
 
 pub value-read_members-members-preserved {𝓁} : needs.value-read_members-members-preserved-goal {𝓁}
 value-read_members-members-preserved known =
-    let ((used, splits, build), deeper, written) = known.members.invariant in
-    let (item-deep, (text, splits-2, item)) = if_ok known.in-Ok.is known.read_member.ensures.sound in
+    let ((used, splits, build), deeper, written, still) = known.members.invariant in
+    let (item-deep, (text, splits-2, item), item-utf8, item-valid) = if_ok known.in-Ok.is known.read_member.ensures.sound in
     let comma = first_is known.element-rest.starts known.middle-rest-then-rest-eq44.ensures.rest known.if-rest-eq44.is in
     let new = known.in-Ok.field-0.0 in
     let pushed : (more : List (List ℕ × Value)) → known.borrow-push.new ++ more ≡ known.members.members ++ (new ∷ more) =
@@ -494,7 +499,9 @@ value-read_members-members-preserved known =
           | inr (two, later, valid, deep, tail-is) ↦
               (others, two, later, all-is ∙ ap (known.members.members ++◌) (more-is ∙ ap (λ i. i ∷ others) (sym member-is)) ∙ sym (pushed others),
                 valid, deep, ap (drop 1) (sym comma ∙ rest-is ∙ tail-is))
-        ])
+        ],
+      λ more valid. subst (λ l. Valid_members (Value-Object-pair-list-back l)) (sym (pushed more))
+        (still (new ∷ more) (item-utf8, item-valid, valid)))
 
 -- ---- The whole text
 
@@ -535,12 +542,12 @@ parse-returns-clause-sound known v is = elim known.match-read_spaced.branch [
   | inl way ↦ elim way.if-len-ge1.branch [
       | inl more ↦ absurd (grind only (is, way.value-2-is, more.value-2-is))
       | inr end ↦
-          let (deep, (used, splits, json)) = if_ok way.in-Ok.is known.read_spaced.ensures.sound in
+          let (deep, (used, splits, json), valid) = if_ok way.in-Ok.is known.read_spaced.ensures.sound in
           let v-is : way.in-Ok.field-0.0 ≡ v = grind only (is, way.value-2-is, end.value-2-is) in
           let whole : used ≡ known.args.text.now =
               sym (splits ∙ ap (used ++◌) (empty way.in-Ok.field-0.1.now end.if-len-ge1.is) ∙ append-nil used) in
-          subst (λ w. Spaced known.args.text.now w × depth w ≤ 254) v-is
-            (subst (λ l. Spaced l way.in-Ok.field-0.0) whole json, deep)
+          subst (λ w. Spaced known.args.text.now w × Valid w × depth w ≤ 254) v-is
+            (subst (λ l. Spaced l way.in-Ok.field-0.0) whole json, valid, deep)
     ]
   | inr way ↦ absurd (grind only (is, way.value-2-is))
 ]

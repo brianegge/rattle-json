@@ -8,9 +8,9 @@ from std.List use List, []
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
--- The input is JSON for some value, and the output is that value's compact text.
+-- The input is JSON for some value, in UTF-8 and within the limits, and the output is that value's compact text.
 abbrev pub Compacts : (input output : List ℕ) → Type 0
-Compacts input output = (v : Value) × Spaced input v × depth v ≤ 254 × (output ≡ render v)
+Compacts input output = (v : Value) × Spaced input v × Valid v × depth v ≤ 254 × (output ≡ render v)
 
 -- The program refuses only what is not JSON for any value within the limits.
 abbrev pub Refuses : (input : List ℕ) → Type 0

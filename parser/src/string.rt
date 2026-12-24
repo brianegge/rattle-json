@@ -9,8 +9,8 @@ ghost { from Rattle.value.specs.Grammar use Char, Chars, HexDigit };
 /// Reads what follows a string's first quote, up to and with its last.
 pub(crate) fn read_string(text: &[u8]) -> Result<(String, &[u8]), Failure>
     ensures sound {
-        specs.IfOk result λ it. specs.After text.now it.1.now λ used.
-          (inner : List ℕ) × (used ≡ inner ++ [ 34 ]) × Chars inner it.0
+        specs.IfOk result λ it. (specs.After text.now it.1.now λ used.
+          (inner : List ℕ) × (used ≡ inner ++ [ 34 ]) × Chars inner it.0) × IsUtf8 it.0
     }
     ensures complete {
         (inner s rest : List ℕ) → Chars inner s → IsUtf8 s → text.now ≡ inner ++ [ 34 ] ++ rest
@@ -30,8 +30,8 @@ pub(crate) fn read_string(text: &[u8]) -> Result<(String, &[u8]), Failure>
 /// The same for an object's key, which may come from the cache.
 pub(crate) fn read_key<'a>(keys: &mut Cache<Fnv>, text: &'a [u8]) -> Result<(String, &'a [u8]), Failure>
     ensures sound {
-        specs.IfOk result λ it. specs.After text.now it.1.now λ used.
-          (inner : List ℕ) × (used ≡ inner ++ [ 34 ]) × Chars inner it.0
+        specs.IfOk result λ it. (specs.After text.now it.1.now λ used.
+          (inner : List ℕ) × (used ≡ inner ++ [ 34 ]) × Chars inner it.0) × IsUtf8 it.0
     }
     ensures complete {
         (inner s rest : List ℕ) → Chars inner s → IsUtf8 s → text.now ≡ inner ++ [ 34 ] ++ rest

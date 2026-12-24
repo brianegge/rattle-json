@@ -1,4 +1,4 @@
-//! Why a text was refused.
+//! Why a text was refused. The proofs say when that happens, but nothing of which problem is given, or where.
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Problem {
@@ -26,7 +26,7 @@ pub enum Problem {
     Trailing,
 }
 
-/// A problem, and where in the text it is. The offset is for people, and nothing is proved of it.
+/// A problem, and where in the text it is. Both are for people, and nothing is proved of them.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Error {
     pub problem: Problem,

@@ -64,7 +64,8 @@ value-read_items = record {
         → depth_items (Value-list-back all) ≤ now.levels → now.args.text.now ≡ used ++ [ 93 ] ++ rest
         → (more : List Value) × (todo : List ℕ) × Items todo (Value-list-back more) × (all ≡ now.items ++ more)
           × Valid_items (Value-list-back more) × depth_items (Value-list-back more) ≤ now.levels
-          × (now.left.now ≡ todo ++ [ 93 ] ++ rest));
+          × (now.left.now ≡ todo ++ [ 93 ] ++ rest))
+      × ((more : List Value) → Valid_items (Value-list-back more) → Valid_items (Value-list-back (now.items ++ more)));
   items-measure = λ now. length now.left;
 }
 
@@ -82,7 +83,9 @@ value-read_members = record {
         → (more : List (List ℕ × Value)) × (todo : List ℕ) × Members todo (Value-Object-pair-list-back more)
           × (all ≡ now.members ++ more) × Valid_members (Value-Object-pair-list-back more)
           × depth_members (Value-Object-pair-list-back more) ≤ now.levels
-          × (now.left.now ≡ todo ++ [ 125 ] ++ rest));
+          × (now.left.now ≡ todo ++ [ 125 ] ++ rest))
+      × ((more : List (List ℕ × Value)) → Valid_members (Value-Object-pair-list-back more)
+        → Valid_members (Value-Object-pair-list-back (now.members ++ more)));
   members-measure = λ now. length now.left;
 }
 

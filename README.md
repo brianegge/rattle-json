@@ -54,10 +54,10 @@ text. It accepts RFC 8259's whitespace and escapes, and reads `-0` as `0`.
 | Writing and then parsing gives back the same value, up to depth 254. Every finite float comes back bit for bit, `-0.0` too | `round_trip` in `roundtrip/src/lib.rt` |
 | If a text is JSON for `v`, with any spacing and escapes, parsing it gives exactly `v`. This holds up to depth 254 and for every `v` that a program can hold | `accepts` in `parser/src/lib.rt` |
 | Parsing `render v` gives exactly `v` | `complete` in `parser/src/lib.rt`, which follows from `accepts` |
-| If parsing any bytes gives `v`, those bytes are JSON for `v` | `sound` in `parser/src/lib.rt` |
+| If parsing any bytes gives `v`, those bytes are JSON for `v` in UTF-8, and `v` is within the limits. With `accepts`, so the parser accepts exactly the JSON that it should | `sound` in `parser/src/lib.rt` |
 | A number that is accepted as a float gives the float nearest to it, and at a tie the even one | `Real` in `floats/specs/Lib.antt`, through `sound` |
 | Writing and parsing terminate and never panic, on any input | `#![total]` in both |
-| The program never panics. If it exits with 0, the input was JSON for some value and the output is its compact text. If it exits with 2, the input was not JSON for any value within the limits | `main` in `json/src/main.rt` |
+| The program never panics. If it exits with 0, the input was JSON in UTF-8 for some value within the limits, and the output is its compact text. If it exits with 2, the input was not JSON for any value within the limits | `main` in `json/src/main.rt` |
 | Building a value piece by piece, or taking one apart, gives exactly the pieces asked for | `bridge/src/lib.rt` |
 | The key cache returns the key that was asked for, for any hash function that returns at all | `key` in `cache/src/lib.rt` |
 
@@ -71,7 +71,7 @@ The specs are what you trust. The files in `proofs/` need no review.
 |---|---|---|
 | `floats/specs/Lib.antt` | 93 | How a float is written, and which numbers are floats |
 | `value/specs/Lib.antt` | 128 | `render`, `depth`, and which values a program can hold |
-| `value/specs/Grammar.antt` | 107 | Which bytes are JSON for a value |
+| `value/specs/Grammar.antt` | 109 | Which bytes are JSON for a value, apart from UTF-8, which `Valid` in the file above asks for |
 | `json/specs/Lib.antt` | 21 | What the program may answer |
 | `cli/specs/` | 69 | Which system calls it may make |
 | `buffer/specs/Lib.antt` | 9 | A buffer's bytes and room |
@@ -88,7 +88,9 @@ by testing: about 1 random float in 5,000 differed.
 
 ## What is only tested
 
-- The error message and its byte offset. The proofs say when a text is refused, not what the message says.
+- The error message and its byte offset. The proofs say when a text is refused, but not which problem is reported,
+  nor what the program writes to standard error.
+- That the program ends. The reader and the writer are proved to, but the program's own contract doesn't say so.
 - That nothing runs out of stack at 254 levels.
 - Speed: see [Performance](#performance).
 
@@ -136,10 +138,25 @@ Each branch puts one bug back, and then `bazel build` fails. `demos/` has the ch
 
 They follow the published descriptions of orjson's bugs, not its code.
 
-`demos/planted.py` plants twelve more bugs in turn, and the build refuses each. Nine are on floats, such as a digit left
+`demos/planted.py` plants fifteen more bugs in turn, and the build refuses each. Nine are on floats, such as a digit left
 out, a tie rounded the wrong way, `-0.0` without its sign and `1e400` read as infinity. Three make the parser refuse good JSON, such
-as `\/`; before `accepts` was proved, the build let those three through. A refusal alone
+as `\/`; before `accepts` was proved, the build let those three through.
+The last three are for the gaps below. A refusal alone
 is weak evidence, since a harmless change to code with a hand-written proof is refused too until the proof is adapted.
+
+### Gaps that a review found
+
+On 2026-12-24, two AI reviewers read only the contracts and specs, with the code and proofs removed, and looked for wrong
+programs that they would still accept. They found three gaps. The code was right each time, but nothing proved it:
+
+- **UTF-8.** The grammar takes any byte from 32 in a string, and nothing else asked for UTF-8. So the contract of `json`
+  let it echo the bytes `22 FF 22` and exit with 0, and that of `parse` was as weak. Both now ask for `Valid` too.
+  `value/proofs/Examples.antt` has this case.
+- **A refused `close_object`** could lose or change every value in the builder. Now it loses at most those that it was asked
+  to take. The build had accepted a version that lost them all.
+- **`Builder::write`** could give a text for a NaN or an infinity, though `put_float` never puts one there.
+
+Earlier versions of this page said more than was proved about the first.
 
 ## Build and test
 

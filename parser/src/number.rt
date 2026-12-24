@@ -13,7 +13,7 @@ ghost { from Rattle.value.types use Value };
 /// Reads the number that `text` starts with.
 pub(crate) fn read_number(text: &[u8]) -> Result<(Value, &[u8]), Failure>
     ensures sound {
-        specs.IfOk result λ it. (depth it.0 ≡ 0) × specs.After text.now it.1.now λ used. Json used it.0
+        specs.IfOk result λ it. (depth it.0 ≡ 0) × (specs.After text.now it.1.now λ used. Json used it.0) × Valid it.0
     }
     ensures complete {
         (v : Value) (used rest : List ℕ) → specs.IsNumeric v → Json used v → Valid v → text.now ≡ used ++ rest

@@ -83,7 +83,7 @@ impl Builder {
     }
 
     /// Puts the last `count` keys and values into an object. False if there are fewer, or a key isn't a string,
-    /// and then those values may be lost.
+    /// and then those values may be lost, but none before them.
     pub fn close_object(&mut self, count: usize) -> bool
         ensures put {
             result ≡ true
@@ -93,6 +93,9 @@ impl Builder {
         ensures refused {
             result ≡ false → (front : List Value) (members : List (List ℕ × Value))
             → self.old.values ≡ front ++ specs.waiting members → length members ≢ count
+        }
+        ensures kept {
+            result ≡ false → (lost : List Value) × (self.old.values ≡ self.new.values ++ lost) × length lost ≤ 2 * count
         }
     {
         let len = self.values.len();
@@ -112,7 +115,7 @@ impl Builder {
     pub fn write(&self) -> Option<Vec<u8>>
         ensures {
             elim result [
-              | Some text ↦ (v : Value) × (self.now.values ≡ [ v ]) × depth v ≤ 254 × (text ≡ render v)
+              | Some text ↦ (v : Value) × (self.now.values ≡ [ v ]) × AllFinite v × depth v ≤ 254 × (text ≡ render v)
               | None ↦ (v : Value) → self.now.values ≡ [ v ] → (254 < depth v) ⊎ (¬ AllFinite v)
             ]
         }

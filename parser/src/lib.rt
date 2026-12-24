@@ -21,7 +21,7 @@ pub const MAX_DEPTH: usize = 254;
 
 /// Reads one value, with nothing but space around it.
 pub fn parse(text: &[u8]) -> Result<Value, Error>
-    ensures sound { (v : Value) → result ≡ Ok v → Spaced text.now v × depth v ≤ 254 }
+    ensures sound { (v : Value) → result ≡ Ok v → Spaced text.now v × Valid v × depth v ≤ 254 }
     ensures accepts { (v : Value) → Spaced text.now v → Valid v → depth v ≤ 254 → result ≡ Ok v }
     ensures complete { (v : Value) → Valid v → depth v ≤ 254 → text.now ≡ render v → result ≡ Ok v }
 {

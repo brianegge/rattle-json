@@ -39,13 +39,13 @@ main-returns known _ ends =
     record { plain = tt; io = rw (only_own ends) 
     (λ well.
         let (ended, (status, read, wrote)) = known.write_output.ensures.io.0 well in
-        let (json, deep) = known.parse.ensures.sound known.in-Ok.field-0 known.in-Ok.is in
+        let (json, valid, deep) = known.parse.ensures.sound known.in-Ok.field-0 known.in-Ok.is in
         (ended, inl (status, (known.in-Ok.field-0,
-          subst (λ l. Spaced l known.in-Ok.field-0) (same ∙ sym moved.read ∙ sym read) json, deep, 
+          subst (λ l. Spaced l known.in-Ok.field-0) (same ∙ sym moved.read ∙ sym read) json, valid, deep,
             wrote ∙ grind only (known.deref-2.ensures.value, known.in-Ok-write.is, known.write-output.ensures.fits deep (is_finite_json json))))),
       known.write_output.ensures.io.1) }
 
 pub main-returns-else-write : needs.main-returns-else-write-goal
 main-returns-else-write known _ _ =
-    let (json, deep) = known.parse.ensures.sound known.in-Ok.field-0 known.in-Ok.is in
+    let (json, _, deep) = known.parse.ensures.sound known.in-Ok.field-0 known.in-Ok.is in
     absurd (grind only (known.in-Err-write.is, known.write-output.ensures.fits deep (is_finite_json json)))

@@ -1,5 +1,7 @@
 -- The grammar of JSON (RFC 8259), and what each text means.
 -- `Json text value` holds if `text` is JSON for `value`. Its rules are the only ways to show that.
+-- These rules work on bytes and don't ask for UTF-8, nor for numbers of 64 bits. `Valid value` does, so a contract
+-- about what is accepted needs both. Unlike the RFC, they refuse an escape that is half a surrogate pair.
 
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Numbers.Decimal use IsNumeral

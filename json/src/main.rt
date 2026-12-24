@@ -1,6 +1,10 @@
 //! Reads JSON from standard input, and writes it compactly to standard output.
 //! It exits with 0, with 1 if a read or a write fails, or with 2 if it refuses the input. It may
-//! abort when the stack or memory runs out.
+//! abort when the stack or memory runs out. It also refuses JSON beyond the parser's limits: integers outside `i64`,
+//! numbers too large for a float, and nesting deeper than 254.
+//!
+//! The contract is about standard output and the status. It doesn't say that the program ends, nor what it writes
+//! to standard error.
 
 #![targets("x86_64-linux")]
 #![never_panics]

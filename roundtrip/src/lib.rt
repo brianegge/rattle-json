@@ -1,4 +1,5 @@
-//! Writing and then reading gives back the same value. This is a theorem in the form of a function.
+//! Writing and then reading gives back the same value. This is a theorem in the form of a function: the contract
+//! says that the value comes back, and the body shows that it goes through `write` and `parse`.
 
 #![targets("x86_64-linux")]
 #![total]

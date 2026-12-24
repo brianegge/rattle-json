@@ -1,11 +1,14 @@
 -- The spec at work: each side is computed.
 
-from Rattle.value.specs use depth, render
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Text.Utf8 use AreScalars, encode_all
+from Rattle.value.specs use Valid, depth, render
+from Rattle.value.specs.Grammar use Json, more, none, plain, string
 from Rattle.value.types use
     Array, Int, Null, Object, Str, Value, Value-Object-pair-list-cons, Value-Object-pair-list-nil,
     Value-Object-pair-make, Value-list-cons, Value-list-nil
 from RattleIntegers.Integer use negsuc, pos
-from std.List use [], ◌∷◌
+from std.List use List, [], ◌∷◌
 from std.Path use refl, ◌≡◌
 
 abbrev sample : Value
@@ -21,3 +24,14 @@ renders_sample = refl
 
 pub nests_twice : depth sample ≡ 2
 nests_twice = refl
+
+-- The grammar takes any byte from 32 in a string. Only `Valid` asks for UTF-8, so a contract needs both.
+pub grammar_takes_any_byte : Json [ 34, 255, 34 ] (Str [ 255 ])
+grammar_takes_any_byte = string ([ 255 ], refl, more (plain omega (λ is. absurd (omega only is)) (λ is. absurd (omega only is))) none)
+
+no_character : (characters : List ℕ) → AreScalars characters → ¬ ([ 255 ] ≡ encode_all characters)
+no_character [] _ is = absurd (grind only is)
+no_character (c ∷ rest) _ is = absurd (grind only is)
+
+pub valid_takes_utf8 : ¬ Valid (Str [ 255 ])
+valid_takes_utf8 (characters, scalars, is) = no_character characters scalars is

@@ -21,6 +21,7 @@ from Rattle.value.specs.Grammar use
     string, yes_true
 from Rattle.value.types use Float as Floating, Int, Value
 from RattleIeee.Float use Float
+from RattleSep.Proofs.Ieee.Bits use of_bits-to_bits
 from RattleIntegers.Integer use negsuc, pos, ℤ, ◌+ℤ◌, ◌≤ℤ◌
 from native.Bool use ltb
 from native.List use drop, length, length-append, take
@@ -564,7 +565,8 @@ number-read_number-returns-clause-sound known =
                   so_ok (way.value-is ∙ read.value-is ∙ finite.value-is) (refl, (used, splits,
                     real (real_is used (subst (IsNumber used) way.if-is_real.is number),
                       subst (λ t. float_of binary64 t ≡ just x) same nearest,
-                      sym read.is_finite.ensures.value ∙ finite.if-is_finite.is)))
+                      sym read.is_finite.ensures.value ∙ finite.if-is_finite.is)),
+                      (of_bits-to_bits binary64 x read.ranges-x.x.0, sym read.is_finite.ensures.value ∙ finite.if-is_finite.is))
               | inr infinite ↦ unless_ok (way.value-is ∙ read.value-is ∙ infinite.value-is)
             ]
           | inr failed ↦ unless_ok (way.value-is ∙ failed.value-is)
@@ -575,7 +577,7 @@ number-read_number-returns-clause-sound known =
               let reads = (way.parse-else-is_real.ensures.value n).0 read.in-Ok-parse-2.is in
               so_ok (way.value-is ∙ read.value-is) (refl, (used, splits,
                 integer (integer_is used n (subst (IsNumber used) way.if-is_real.is number)
-                  (subst (λ t. ReadsAsInteger (2 ^ 63 - 1) t n) same reads))))
+                  (subst (λ t. ReadsAsInteger (2 ^ 63 - 1) t n) same reads))), read.ranges-n.n)
           | inr failed ↦ unless_ok (way.value-is ∙ failed.value-is)
         ]
     ]

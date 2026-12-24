@@ -208,7 +208,7 @@ word_is {P} {Q} is holds = subst (λ r. elim r [ Some rest ↦ P rest | None ↦
 
 pub value-read_value-returns-in-Some-clause-sound {𝓁} : needs.value-read_value-returns-in-Some-clause-sound-goal {𝓁}
 value-read_value-returns-in-Some-clause-sound known =
-    (omega, ([ 110, 117, 108, 108 ], word_is known.in-Some.is known.skip_word.ensures.value, null))
+    (omega, ([ 110, 117, 108, 108 ], word_is known.in-Some.is known.skip_word.ensures.value, null), tt)
 
 pub value-read_value-returns-in-Some-clause-complete {𝓁} : needs.value-read_value-returns-in-Some-clause-complete-goal {𝓁}
 value-read_value-returns-in-Some-clause-complete known v used rest json valid deep is ends =
@@ -216,7 +216,7 @@ value-read_value-returns-in-Some-clause-complete known v used rest json valid de
 
 pub value-read_value-returns-in-Some-2-clause-sound {𝓁} : needs.value-read_value-returns-in-Some-2-clause-sound-goal {𝓁}
 value-read_value-returns-in-Some-2-clause-sound known =
-    (omega, ([ 116, 114, 117, 101 ], word_is known.in-Some-skip_word.is known.skip_word-2.ensures.value, yes_true))
+    (omega, ([ 116, 114, 117, 101 ], word_is known.in-Some-skip_word.is known.skip_word-2.ensures.value, yes_true), tt)
 
 pub value-read_value-returns-in-Some-2-clause-complete {𝓁} : needs.value-read_value-returns-in-Some-2-clause-complete-goal {𝓁}
 value-read_value-returns-in-Some-2-clause-complete known v used rest json valid deep is ends =
@@ -224,7 +224,7 @@ value-read_value-returns-in-Some-2-clause-complete known v used rest json valid 
 
 pub value-read_value-returns-in-Some-3-clause-sound {𝓁} : needs.value-read_value-returns-in-Some-3-clause-sound-goal {𝓁}
 value-read_value-returns-in-Some-3-clause-sound known =
-    (omega, ([ 102, 97, 108, 115, 101 ], word_is known.in-Some-skip_word-2.is known.skip_word-3.ensures.value, no_false))
+    (omega, ([ 102, 97, 108, 115, 101 ], word_is known.in-Some-skip_word-2.is known.skip_word-3.ensures.value, no_false), tt)
 
 pub value-read_value-returns-in-Some-3-clause-complete {𝓁} : needs.value-read_value-returns-in-Some-3-clause-complete-goal {𝓁}
 value-read_value-returns-in-Some-3-clause-complete known v used rest json valid deep is ends =
@@ -234,9 +234,9 @@ pub value-read_value-returns-then-first-eq34-clause-sound {𝓁} : needs.value-r
 value-read_value-returns-then-first-eq34-clause-sound known = elim known.match-read_string.branch [
   | inl way ↦
       let text-is = first_is known.element-text.starts known.middle-rest.ensures.rest known.if-first-eq34.is in
-      let (used, splits, (inner, used-is, chars)) = if_ok way.in-Ok.is known.read_string.ensures.sound in
+      let ((used, splits, (inner, used-is, chars)), utf8) = if_ok way.in-Ok.is known.read_string.ensures.sound in
       so_ok way.value-2-is (omega, (34 ∷ used, text-is ∙ ap (λ l. 34 ∷ l) splits,
-        string (inner, ap (λ l. 34 ∷ l) used-is, chars)))
+        string (inner, ap (λ l. 34 ∷ l) used-is, chars)), utf8)
   | inr way ↦ unless_ok way.value-2-is
 ]
 
@@ -330,10 +330,10 @@ pub value-read_spaced-returns-clause-sound {𝓁} : needs.value-read_spaced-retu
 value-read_spaced-returns-clause-sound known = elim known.match-read_value.branch [
   | inl way ↦
       let (before, splits, before-is) = known.skip_space.ensures.used in
-      let (deep, (text, splits-2, json)) = if_ok way.in-Ok.is known.read_value.ensures.sound in
+      let (deep, (text, splits-2, json), valid) = if_ok way.in-Ok.is known.read_value.ensures.sound in
       let (after, splits-3, after-is) = way.skip_space-in-Ok.ensures.used in
       so_ok way.value-2-is (deep, (before ++ text ++ after, grind only (splits, splits-2, splits-3, append_assoc),
-        spaced before-is json after-is))
+        spaced before-is json after-is), valid)
   | inr way ↦ unless_ok way.value-2-is
 ]
 
@@ -382,13 +382,13 @@ value-read_member-returns-clause-sound known = elim known.after-if-len-ge1-2.bra
       | inl found ↦
           let (before, splits, before-is) = known.skip_space.ensures.used in
           let quote-is = first_is known.element-value.starts known.middle-rest.ensures.rest known.if-skip_space-eq34.is in
-          let (used, splits-2, (inner, used-is, chars)) = if_ok known.in-Ok.is known.read_key.ensures.sound in
+          let ((used, splits-2, (inner, used-is, chars)), utf8) = if_ok known.in-Ok.is known.read_key.ensures.sound in
           let (after, splits-3, after-is) = known.skip_space-2.ensures.used in
           let colon-is = first_is way.element-value-2.starts way.middle-rest-then-skip_space-eq58.ensures.rest way.if-skip_space-eq58.is in
-          let (deep, (text, splits-4, value)) = if_ok found.in-Ok-read_spaced.is way.read_spaced.ensures.sound in
+          let (deep, (text, splits-4, value), valid) = if_ok found.in-Ok-read_spaced.is way.read_spaced.ensures.sound in
           so_ok (way.value-is ∙ found.value-2-is) (deep, (before ++ (34 ∷ used) ++ after ++ [ 58 ] ++ text, 
             join_member before (34 ∷ used) after text splits quote-is splits-2 splits-3 colon-is splits-4 {same = refl},
-            member before-is (inner, ap (λ l. 34 ∷ l) used-is, chars) after-is value))
+            member before-is (inner, ap (λ l. 34 ∷ l) used-is, chars) after-is value), utf8, valid)
       | inr failed ↦ unless_ok (way.value-is ∙ failed.value-2-is)
     ]
   | inr (inl way) ↦ unless_ok way.value-is
