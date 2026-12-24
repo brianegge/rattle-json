@@ -101,7 +101,7 @@ def value(rng, np, package, depth):
     if pick == 7: return rng.choice(list(Colour) + [Level.LOW, None, True, False])
     if pick == 8: return rng.choice([Text(text(rng)), Whole(rng.randrange(1000))])
     if pick < 11: return array(rng, np)
-    if pick == 11: return rng.choice([b"bytes", {1, 2}, 1j, object, package.Fragment(b'{"a":[1]}'), package.Fragment("[1, 2]")])
+    if pick == 11: return rng.choice([b"bytes", {1, 2}, 1j, object, getattr(package, "Fragment", bytes)(b'{"a":[1]}'), getattr(package, "Fragment", str)("[1, 2]")])
     if pick < 14: return [inside() for _ in many()]
     if pick == 14: return tuple(inside() for _ in many())
     if pick == 15: return Point(inside(), inside())
