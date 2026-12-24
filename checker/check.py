@@ -83,14 +83,16 @@ def judge(answer, wanted, first):
 
 
 def main():
+    sandbox.prepare()
     seed, packages = int(sys.argv[1]), [it.rsplit(":", 1) for it in sys.argv[2:]]
     documents = [it for _, group in compare.groups(random.Random(seed)) for it in group]
     with concurrent.futures.ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
         wanted = list(pool.map(reference, documents))
         print(f"seed {seed}: {len(documents)} documents, {sum(it[0] is not None for it in wanted)} accepted by json")
         first = None
-        for folder, module in packages:
-            got = answers(folder, module, documents)
+        with concurrent.futures.ThreadPoolExecutor(5) as few:
+            everything = list(few.map(lambda it: answers(*it, documents), packages))
+        for (_, module), got in zip(packages, everything):
             first = first or got
             kinds = collections.defaultdict(list)
             for data, answer, want, found in zip(documents, got, wanted, pool.map(judge, got, wanted, first)):
