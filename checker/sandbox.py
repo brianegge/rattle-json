@@ -59,15 +59,34 @@ LIMITS = [
 ]
 
 
-def command(script, package=None, *arguments, limits=LIMITS):
+# For packages that memory/build.py has built. The checker of memory errors has to be loaded before Python, and Python
+# has to take each object's memory from malloc, so that a write just outside an object is found too.
+MEMORY = {"image": "localhost/checker-memory", "python": ["-s", "-P", "-B"], "environment": [
+    "LD_PRELOAD=/usr/lib/llvm-19/lib/clang/19/lib/linux/libclang_rt.asan-x86_64.so", "PYTHONMALLOC=malloc", "ASAN_OPTIONS=detect_leaks=0:exitcode=99",
+    "UBSAN_OPTIONS=print_stacktrace=1", "ASAN_SYMBOLIZER_PATH=/usr/bin/llvm-symbolizer"]}
+
+
+def command(script, package=None, *arguments, limits=LIMITS, image=IMAGE, python=("-I", "-B"), environment=()):
     """The command that runs `script` with the folder `package` at /package. Its standard streams are pipes."""
     seen = [(script, "/run.py")] + ([(package, "/package")] if package else [])
     mounts = [f"--mount=type=bind,source={pathlib.Path(it).resolve()},target={to},readonly" for it, to in seen]
-    return ["podman", "run", "--rm", "--interactive", *limits, *mounts, IMAGE, "python3", "-I", "-B", "/run.py", *arguments]
+    return ["podman", "run", "--rm", "--interactive", *limits, *mounts, *(f"--env={it}" for it in environment), image,
+            "python3", *python, "/run.py", *arguments]
 
 
-def run(script, package=None, *arguments, limits=LIMITS, **options):
-    return subprocess.run(command(script, package, *arguments, limits=limits), cwd=FOLDER.name, **options)
+def run(script, package=None, *arguments, limits=LIMITS, memory=False, image=IMAGE, **options):
+    line = command(script, package, *arguments, limits=limits, **(MEMORY if memory else {"image": image}))
+    return subprocess.run(line, cwd=FOLDER.name, **options)
+
+
+def report(run):
+    """Why a run stopped: the report of a memory error, if there is one, or else its last words."""
+    text = run.stderr.decode(errors="replace")
+    start = text.find("ERROR: AddressSanitizer")
+    if start < 0:
+        start = text.find("runtime error:")
+    lines = text[start:].splitlines()[:14] if start >= 0 else text.splitlines()[-4:]
+    return f"exit {run.returncode}: " + "\n".join(lines)
 
 
 def prepare():
