@@ -44,7 +44,7 @@ jobs:
         working-directory: rattle/rattle
         run: |
           mkdir build
-          curl --fail --silent --show-error --location --retry 3 "$RATTLE_URL" | tar -xz -C build --strip-components=1
+          curl --proto '=https' --fail --silent --show-error --location --retry 3 "$RATTLE_URL" | tar -xz -C build --strip-components=1
           echo "$RATTLE_SHA256  build/rattle" | sha256sum --check
 
       - name: Check the proofs

@@ -14,18 +14,20 @@ export RUSTFLAGS="-Zsanitizer=address -Cforce-frame-pointers=yes"
 export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_DEBUG=1 CARGO_PROFILE_RELEASE_STRIP=none
 C="-fsanitize=address -shared-libsan -fno-omit-frame-pointer -g"
 
-crate() {  # The crate's folder and the folder of its Python files
+crate() {  # The crate's folder, the folder of its Python files, and more arguments for cargo
+    local folder=$1 files=$2
+    shift 2
     export CFLAGS=$C PYO3_BUILD_EXTENSION_MODULE=1
-    (cd "$1" && cargo build --release --lib --target x86_64-unknown-linux-gnu $3)
-    cp "$2"/*.py /work/out/"$name"/
+    (cd "$folder" && cargo build --release --lib --target x86_64-unknown-linux-gnu "$@")
+    cp "$files"/*.py /work/out/"$name"/
     cp target/x86_64-unknown-linux-gnu/release/lib"$name".so /work/out/"$name"/"$name$suffix" 2>/dev/null ||
         cp /work/target/x86_64-unknown-linux-gnu/release/lib"$name".so /work/out/"$name"/"$name$suffix"
 }
 
 case $name in
-    orjson | meteorjson) crate . pysrc/"$name" "" 2>&1 ;;
-    armorjson) crate . python/armorjson "--features extension-module" ;;
-    xorjson) crate rust xorjson "" ;;
+    orjson | meteorjson) crate . pysrc/"$name" 2>&1 ;;
+    armorjson) crate . python/armorjson --features extension-module ;;
+    xorjson) crate rust xorjson ;;
     braced)
         BRACED_SANITIZE=1 LDSHARED="clang -shared -shared-libsan" python3 setup.py -q build_ext --build-lib /work/lib --build-temp /work/tmp
         cp src/braced/*.py /work/lib/braced/*.so /work/out/braced/ ;;
@@ -36,5 +38,8 @@ case $name in
         cp src/nbjson/*.py /work/build/*.so /work/out/nbjson/ ;;
     planted)  # A module of one C file, for checking that errors are found
         clang $C -shared -fPIC -O1 $(python3-config --includes) planted.c -o /work/out/planted/__init__"$suffix" ;;
+    *)
+        echo "build.sh doesn't know how to build $name"
+        exit 2 ;;
 esac
 tar -C /work/out -cf - . >&3

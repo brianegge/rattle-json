@@ -64,6 +64,23 @@ def answers(folder, module, documents):
     return found + [{"skipped": True}] * (len(documents) - len(found))
 
 
+def misread(answer, value):
+    if "refused" in answer:
+        return ["refuses JSON"]
+    return ["reads another value"] if answer["read"] != value else []
+
+
+def miswritten(answer, value, written):
+    if "unwritten" in answer:
+        return ["can't write a value"]
+    data = answer.get("written", "").encode("latin-1")
+    if data == written:
+        return []
+    again = proved(data)
+    same = again is not None and json.dumps(json.loads(again)) == value
+    return ["writes the same value in other bytes" if same else "writes another value"]
+
+
 def judge(answer, wanted, first):
     """The kinds of difference between a package's answer and the proved one."""
     if "skipped" in answer:
@@ -71,23 +88,22 @@ def judge(answer, wanted, first):
     if "crashed" in answer:
         return ["crashed"]
     value, written, valid = wanted
-    kinds = []
     if value is None and not valid:
         return ["accepts what is not JSON"] if "read" in answer else []
     if value is None:
         same = answer.get("read") == first.get("read") and answer.get("written") == first.get("written")
         return [f"(beyond json's limits: {'as' if same else 'not as'} the first package)"]
-    if "refused" in answer:
-        kinds.append("refuses JSON")
-    elif answer["read"] != value:
-        kinds.append("reads another value")
-    if "unwritten" in answer:
-        kinds.append("can't write a value")
-    elif answer.get("written", "").encode("latin-1") != written:
-        again = proved(answer.get("written", "").encode("latin-1"))
-        same = again is not None and json.dumps(json.loads(again)) == value
-        kinds.append("writes the same value in other bytes" if same else "writes another value")
-    return kinds
+    return misread(answer, value) + miswritten(answer, value, written)
+
+
+def show(module, kinds):
+    """Prints how often each kind of difference was found, with the shortest documents."""
+    print(f"\n{module}: " + ("no differences" if all(it[0] == "(" for it in kinds) else "DIFFERS"))
+    for kind, cases in sorted(kinds.items()):
+        print(f"  {kind}: {len(cases)}")
+        if kind[0] != "(" or "not" in kind:
+            for data, answer, want in sorted(cases, key=lambda it: len(it[0]))[:4]:
+                print("     ", data[:80], "->", str(answer)[:260], "| wanted", str(want)[:120])
 
 
 def main():
@@ -107,12 +123,7 @@ def main():
             for data, answer, want, found in zip(documents, got, wanted, pool.map(judge, got, wanted, first)):
                 for kind in found:
                     kinds[kind].append((data, answer, want))
-            print(f"\n{module}: " + ("no differences" if all(it[0] == "(" for it in kinds) else "DIFFERS"))
-            for kind, cases in sorted(kinds.items()):
-                print(f"  {kind}: {len(cases)}")
-                if kind[0] != "(" or "not" in kind:
-                    for data, answer, want in sorted(cases, key=lambda it: len(it[0]))[:4]:
-                        print("     ", data[:80], "->", str(answer)[:260], "| wanted", str(want)[:120])
+            show(module, kinds)
 
 
 main()

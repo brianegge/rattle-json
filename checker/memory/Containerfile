@@ -4,6 +4,17 @@ FROM docker.io/library/python@sha256:c0f2c86bffc717a7b42cb53ff6022ff5f51f25f355e
 COPY --from=rust /usr/local/cargo /usr/local/cargo
 COPY --from=rust /usr/local/rustup /usr/local/rustup
 ENV RUSTUP_HOME=/usr/local/rustup PATH=/usr/local/cargo/bin:/usr/local/bin:/usr/bin:/bin
-RUN apt-get update && apt-get install -y --no-install-recommends clang lld llvm libclang-rt-dev cmake ninja-build libc6-dev \
-    && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir --only-binary :all: setuptools==80.9.0 nanobind==3.1.0 numpy==2.5.5
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        clang \
+        cmake \
+        libc6-dev \
+        libclang-rt-dev \
+        lld \
+        llvm \
+        ninja-build \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir --only-binary :all: \
+        nanobind==3.1.0 \
+        numpy==2.5.5 \
+        setuptools==80.9.0

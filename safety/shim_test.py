@@ -84,7 +84,8 @@ def run():
         array.append(32)
 
 
-assert issubclass(r.JSONDecodeError, json.JSONDecodeError) and issubclass(r.JSONEncodeError, TypeError)
+assert issubclass(r.JSONDecodeError, json.JSONDecodeError)
+assert issubclass(r.JSONEncodeError, TypeError)
 constants = (None, True, False, r.JSONDecodeError, r.JSONEncodeError, "k")
 for _ in range(20):
     run()

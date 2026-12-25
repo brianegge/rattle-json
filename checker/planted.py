@@ -45,5 +45,5 @@ with tempfile.TemporaryDirectory() as top:
 parts = {it.split(":")[0]: it for it in text.split("\n\n")[1:]}
 missed = [name for name, (_, words) in BUGS.items() if words not in parts[name]]
 for name in BUGS:
-    print("MISSED" if name in missed else "ok    ", name, "->", [it.strip() for it in parts[name].splitlines() if it[:3] != "   "][:4])
+    print("MISSED" if name in missed else "ok    ", name, "->", [it.strip() for it in parts[name].splitlines() if not it.startswith("   ")][:4])
 sys.exit(bool(missed))

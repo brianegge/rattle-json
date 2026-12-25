@@ -5,6 +5,7 @@ Where they read a number differently, Python's float says who is right. Python's
 Usage: PYTHONPATH=FOLDER:ORJSON python3 floats.py [SEED]. Every core gets its own seed.
 """
 
+import collections
 import concurrent.futures
 import decimal
 import math
@@ -17,6 +18,7 @@ import orjson
 import rattle_json
 
 ROUNDS = 6000
+MISREAD, SHORTEST = "orjson misread", "shortest misread"  # Names of counts
 
 
 def of_bits(bits):
@@ -83,34 +85,48 @@ def read(library, text):
     return float.hex(value) if type(value) is float else value
 
 
+def compare_writing(value):
+    """What is wrong with how we write a list of floats, or ""."""
+    ours, theirs = rattle_json.dumps(value), orjson.dumps(value)
+    if ours != theirs:
+        pairs = zip(value, ours[1:-1].split(b","), theirs[1:-1].split(b","))
+        return "dumps: " + str(next(it for it in pairs if it[1] != it[2]))
+    back = rattle_json.loads(ours)
+    if [None if not math.isfinite(x) else bits_of(x) for x in value] != [None if x is None else bits_of(x) for x in back]:
+        return f"round trip: {value}"
+    return ""
+
+
+def compare_reading(text, counts):
+    """What is wrong with how we read a number, or "". Counts what orjson misreads."""
+    ours, theirs = read(rattle_json, text), read(orjson, text)
+    if ours == theirs and type(ours) is type(theirs):
+        return ""
+    if type(ours) is str and type(theirs) is str and ours == float.hex(float(text)):
+        counts[MISREAD] += 1
+        counts[SHORTEST] = min(counts.get(SHORTEST, 9999), len(text))
+        return ""
+    # Known: orjson takes integers up to 2^64 - 1, and turns larger ones into floats.
+    whole = text.lstrip("-").isdigit() and not -(2**63) <= int(text) < 2**63
+    if whole and ours == "refused":
+        return ""
+    return f"loads: {text} is {ours} here and {theirs} there"
+
+
 def work(seed):
     rng = random.Random(seed)
-    counts = {}
+    counts = collections.Counter()
     for _ in range(ROUNDS):
         for make in (any_bits, everyday, near_a_power_of_two, near_a_power_of_ten, few_bits, subnormal):
-            value = [make(rng) for _ in range(100)]
-            ours, theirs = rattle_json.dumps(value), orjson.dumps(value)
-            if ours != theirs:
-                pairs = zip(value, ours[1:-1].split(b","), theirs[1:-1].split(b","))
-                return "dumps: " + str(next(it for it in pairs if it[1] != it[2])), counts
-            back = rattle_json.loads(ours)
-            if [None if not math.isfinite(x) else bits_of(x) for x in value] != [None if x is None else bits_of(x) for x in back]:
-                return f"round trip: {value}", counts
-            counts[make.__name__] = counts.get(make.__name__, 0) + 100
-        for make in (halfway, spoiled):
-            for _ in range(20):
-                text = make(rng)
-                ours, theirs = read(rattle_json, text), read(orjson, text)
-                if ours != theirs or type(ours) is not type(theirs):
-                    # Known: orjson takes integers up to 2^64 - 1, and turns larger ones into floats.
-                    whole = text.lstrip("-").isdigit() and not -(2**63) <= int(text) < 2**63
-                    if type(ours) is str and type(theirs) is str and ours == float.hex(float(text)):
-                        counts["orjson misread"] = counts.get("orjson misread", 0) + 1
-                        shortest = min(counts.get("shortest misread", 9999), len(text))
-                        counts["shortest misread"] = shortest
-                    elif not (whole and ours == "refused"):
-                        return f"loads: {text} is {ours} here and {theirs} there", counts
-                counts[make.__name__] = counts.get(make.__name__, 0) + 1
+            wrong = compare_writing([make(rng) for _ in range(100)])
+            if wrong:
+                return wrong, counts
+            counts[make.__name__] += 100
+        for make in [halfway] * 20 + [spoiled] * 20:
+            wrong = compare_reading(make(rng), counts)
+            if wrong:
+                return wrong, counts
+            counts[make.__name__] += 1
     return "", counts
 
 
@@ -121,9 +137,9 @@ if __name__ == "__main__":
     with concurrent.futures.ProcessPoolExecutor(workers) as pool:
         results = list(pool.map(work, range(seed, seed + workers)))
     for name in ("any_bits", "everyday", "near_a_power_of_two", "near_a_power_of_ten", "few_bits", "subnormal",
-                 "halfway", "spoiled", "orjson misread"):
+                 "halfway", "spoiled", MISREAD):
         print(f"{name}: {sum(counts.get(name, 0) for _, counts in results)}")
-    print("shortest text misread:", min(counts.get("shortest misread", 9999) for _, counts in results), "bytes")
+    print("shortest text misread:", min(counts.get(SHORTEST, 9999) for _, counts in results), "bytes")
     wrong = [message for message, _ in results if message]
     print("\n".join(wrong) if wrong else "0 differ")
     sys.exit(bool(wrong))
