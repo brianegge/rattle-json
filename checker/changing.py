@@ -54,7 +54,12 @@ class Changer:
             return self.leaf()
         inside = [self.make(depth - 1) for _ in range(rng.choice([1, 2, 4, 9]))]
         kind = rng.randrange(4)
-        it = inside if kind < 2 else {"key %d" % rng.getrandbits(40): x for x in inside} if kind == 2 else Record(*(inside * 3)[:3])
+        if kind < 2:
+            it = inside
+        elif kind == 2:
+            it = {"key %d" % rng.getrandbits(40): x for x in inside}
+        else:
+            it = Record(*(inside * 3)[:3])
         self.known.append(it)
         return it
 
@@ -80,7 +85,7 @@ class Changer:
         if rng.random() < 0.02:
             gc.collect()
 
-    def default(self, it):
+    def default(self, _):
         self.act()
         self.calls += 1
         if self.rng.random() < 0.05 or self.calls > 300:  # Some objects would otherwise expand for ever.

@@ -61,6 +61,22 @@ def time(rng):
     return rng.choice([day, hour, hour.replace(tzinfo=zone(rng)), datetime.datetime.combine(day, hour, zone(rng))])
 
 
+def rearranged(rng, np, made):
+    """The array itself, or another view of its memory, or one number of it."""
+    way = rng.randrange(8)
+    if way == 0:
+        return np.asfortranarray(made)
+    if way == 1 and made.shape:
+        return made[::2]
+    if way == 2 and made.shape:
+        return made[::-1]
+    if way == 3:
+        return made.T
+    if way == 4 and made.size:
+        return made.reshape(-1)[0]  # One number
+    return made
+
+
 def array(rng, np):
     kind = rng.choice(["bool", "i1", "i2", "i4", "i8", "u1", "u2", "u4", "u8", "f2", "f4", "f8", "M8[s]", "M8[ns]", "M8[D]", "M8[us]",
                        ">i4", ">f8", "c16", "U3", "O"])
@@ -70,30 +86,17 @@ def array(rng, np):
         count *= it
     if kind == "O":
         made = np.array([number(rng) for _ in range(count)], dtype=object).reshape(shape)
-    elif kind[:2] == "M8":
+    elif kind.startswith("M8"):
         made = np.array([rng.randrange(-10**9, 10**9) // (1 if kind != "M8[D]" else 10**5) for _ in range(count)], dtype="i8").astype(kind).reshape(shape)
     elif kind[0] in "fc>" and kind != ">i4":
         made = np.array([rng.uniform(-1000, 1000) for _ in range(count)]).astype(kind).reshape(shape)
     else:
         made = np.array([rng.randrange(0, 100) for _ in range(count)]).astype(kind).reshape(shape)
-    way = rng.randrange(8)
-    if way == 0:
-        return np.asfortranarray(made)
-    if way == 1 and shape:
-        return made[::2]
-    if way == 2 and shape:
-        return made[::-1]
-    if way == 3:
-        return made.T
-    if way == 4 and made.size:
-        return made.reshape(-1)[0]  # One number
-    return made
+    return rearranged(rng, np, made)
 
 
-def value(rng, np, package, depth):
-    pick = rng.randrange(22 if depth else 12)
-    inside = lambda: value(rng, np, package, depth - 1)
-    many = lambda: range(rng.choice([0, 1, 2, 3, 9]))
+def leaf(rng, np, package, pick):
+    """A value without others inside, for a pick below 12."""
     if pick < 2: return text(rng)
     if pick < 4: return number(rng)
     if pick < 6: return time(rng)
@@ -101,7 +104,14 @@ def value(rng, np, package, depth):
     if pick == 7: return rng.choice(list(Colour) + [Level.LOW, None, True, False])
     if pick == 8: return rng.choice([Text(text(rng)), Whole(rng.randrange(1000))])
     if pick < 11: return array(rng, np)
-    if pick == 11: return rng.choice([b"bytes", {1, 2}, 1j, object, getattr(package, "Fragment", bytes)(b'{"a":[1]}'), getattr(package, "Fragment", str)("[1, 2]")])
+    return rng.choice([b"bytes", {1, 2}, 1j, object, getattr(package, "Fragment", bytes)(b'{"a":[1]}'), getattr(package, "Fragment", str)("[1, 2]")])
+
+
+def value(rng, np, package, depth):
+    pick = rng.randrange(22 if depth else 12)
+    if pick < 12: return leaf(rng, np, package, pick)
+    inside = lambda: value(rng, np, package, depth - 1)
+    many = lambda: range(rng.choice([0, 1, 2, 3, 9]))
     if pick < 14: return [inside() for _ in many()]
     if pick == 14: return tuple(inside() for _ in many())
     if pick == 15: return Point(inside(), inside())
