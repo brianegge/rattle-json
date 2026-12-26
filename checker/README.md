@@ -1,6 +1,7 @@
 # The checker
 
 Compares orjson and packages meant to replace it with rattle-json's proved reader and writer, and looks for memory errors.
+[RESULTS.md](RESULTS.md) has what it found in December 2026.
 Needs podman 4 or newer, which runs without root, and `bazel build //json`.
 
 | Run | What it does |
